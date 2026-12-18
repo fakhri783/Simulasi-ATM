@@ -1,0 +1,2790 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi ATM Dengan Menu Berulang — Kelompok 3 UNIPI</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            unipi: {
+              dark: '#0F766E',
+              DEFAULT: '#0D9488',
+              light: '#14B8A6',
+              soft: '#CCFBF1',
+            },
+            gold: {
+              dark: '#B45309',
+              DEFAULT: '#D97706',
+              light: '#F59E0B',
+              soft: '#FEF3C7',
+            },
+            atm: {
+              deep: '#071324',
+              mid: '#0F2544',
+              panel: '#152F54',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Scrollbar rapi */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Efek kaca tipis pada layar ATM */
+    .atm-glass {
+      background: linear-gradient(155deg, #071324 0%, #0F2544 60%, #091a31 100%);
+      position: relative;
+    }
+    .atm-glass::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(125deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.01) 35%, transparent 50%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Animasi flash saat nilai variabel berubah */
+    @keyframes valueFlash {
+      0% { background-color: #FEF3C7; border-color: #F59E0B; transform: scale(1.025); box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+      100% { background-color: #FFFFFF; border-color: #E2E8F0; transform: scale(1); box-shadow: none; }
+    }
+    .flash-update {
+      animation: valueFlash 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Animasi kartu ATM */
+    @keyframes cardInsert {
+      0% { transform: translateY(36px) scale(1); opacity: 1; }
+      100% { transform: translateY(-34px) scale(0.95); opacity: 0.28; }
+    }
+    @keyframes cardEject {
+      0% { transform: translateY(-34px); opacity: 0.3; }
+      65% { transform: translateY(14px); opacity: 1; }
+      100% { transform: translateY(8px); opacity: 1; }
+    }
+    @keyframes cardHeldShake {
+      0%, 100% { transform: translateY(-32px) translateX(0); }
+      20% { transform: translateY(-32px) translateX(-4px); }
+      40% { transform: translateY(-32px) translateX(4px); }
+      60% { transform: translateY(-32px) translateX(-3px); }
+      80% { transform: translateY(-32px) translateX(3px); }
+    }
+    .anim-card-in { animation: cardInsert 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-card-out { animation: cardEject 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-card-held {
+      animation: cardHeldShake 0.45s ease-in-out 2;
+      transform: translateY(-32px);
+      opacity: 0.45;
+      filter: grayscale(0.85);
+    }
+
+    /* Animasi struk mini menyembul dari slot */
+    @keyframes receiptPeek {
+      0% { transform: translateY(-100%); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .anim-receipt-peek { animation: receiptPeek 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* Animasi uang keluar dari slot tunai */
+    @keyframes cashDispense {
+      0% { transform: translateY(-40px) scale(0.95); opacity: 0; }
+      45% { opacity: 1; }
+      100% { transform: translateY(4px) scale(1); opacity: 1; }
+    }
+    .anim-cash-out { animation: cashDispense 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* Efek tombol keypad 3D */
+    .atm-key {
+      box-shadow: 0 3px 0 #020617, inset 0 1px 0 rgba(255,255,255,0.14);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+    }
+    .atm-key:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #020617;
+    }
+
+    /* Flowchart ISO 5807 interaktif */
+    .fc-node {
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .fc-node:hover rect,
+    .fc-node:hover polygon,
+    .fc-node:hover circle {
+      stroke: #0D9488;
+      stroke-width: 2.4px;
+    }
+    .fc-node-active rect,
+    .fc-node-active polygon,
+    .fc-node-active circle {
+      fill: #FEF3C7 !important;
+      stroke: #D97706 !important;
+      stroke-width: 3px !important;
+      filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.55));
+    }
+    .fc-node-active text {
+      fill: #78350F !important;
+      font-weight: 700 !important;
+    }
+    .fc-node-visited rect,
+    .fc-node-visited polygon,
+    .fc-node-visited circle {
+      fill: #CCFBF1 !important;
+      stroke: #0F766E !important;
+      stroke-width: 2px !important;
+    }
+
+    /* Garis loop animasi */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .loop-animated {
+      stroke-dasharray: 6 4;
+      animation: dashFlow 1.2s linear infinite;
+    }
+
+    /* Kertas thermal bergerigi pada modal struk */
+    .thermal-edge {
+      background-image: linear-gradient(135deg, #ffffff 50%, transparent 50%),
+                        linear-gradient(225deg, #ffffff 50%, transparent 50%);
+      background-position: bottom left;
+      background-size: 12px 12px;
+      background-repeat: repeat-x;
+    }
+
+    /* Gaya cetak khusus struk */
+    @media print {
+      body * { visibility: hidden; }
+      #receiptPrintArea, #receiptPrintArea * { visibility: visible; }
+      #receiptPrintArea {
+        position: fixed;
+        inset: 0;
+        margin: 0 auto;
+        width: 100%;
+        max-width: 360px;
+        background: #ffffff !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen antialiased selection:bg-unipi-soft selection:text-unipi-dark">
+
+  <!-- Toast Notification Container (Pengganti alert/prompt) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ==================== HEADER STICKY ==================== -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Identitas -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-unipi-dark via-unipi to-teal-500 flex items-center justify-center shadow-md shadow-unipi/25 text-white shrink-0">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 leading-tight">
+            Simulasi ATM Interaktif
+          </h1>
+          <p class="text-[11px] font-medium text-unipi-dark">
+            Logika &amp; Algoritma (Menu Berulang) &bull; Kelompok 3 UNIPI
+          </p>
+        </div>
+      </div>
+
+      <!-- Tombol Aksi Header -->
+      <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+        <button id="btnQuickGuide" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition cursor-pointer">
+          <svg class="w-4 h-4 text-unipi-dark" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="hidden sm:inline">Panduan Cepat</span>
+          <span class="sm:hidden">Panduan</span>
+        </button>
+
+        <button id="btnInfoKelompok" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-unipi-soft/70 text-unipi-dark hover:bg-unipi-soft border border-unipi/20 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">Info Kelompok</span>
+          <span class="sm:hidden">Kelompok</span>
+        </button>
+
+        <button id="btnToggleSound" type="button" aria-label="Toggle Suara ATM" title="Aktifkan/Matikan Suara ATM"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 transition cursor-pointer">
+          <svg id="iconSoundOff" class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+          <svg id="iconSoundOn" class="w-4 h-4 text-unipi-dark hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <span id="labelSound" class="hidden md:inline">Suara: Mati</span>
+        </button>
+
+        <button id="btnResetAll" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 text-gold-dark hover:bg-amber-100 border border-amber-200 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Reset Simulasi</span>
+          <span class="sm:hidden">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTAINER ==================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 lg:py-5 space-y-4">
+
+    <!-- LIVE NARATOR LOGIKA (STORYTELLER BAR) + COVERAGE TRACKER -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <div class="p-3.5 sm:px-5 sm:py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Narator Bahasa Manusia -->
+        <div class="flex items-start gap-3 flex-1 min-w-0">
+          <div id="narratorIconBox" class="w-9 h-9 rounded-xl bg-unipi-soft text-unipi-dark flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Narator Logika</span>
+              <span id="narratorConnector" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-100 text-gold-dark border border-amber-200">START</span>
+              <span id="narratorStage" class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600">Siap (Masukkan Kartu)</span>
+            </div>
+            <p id="narratorText" class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              Program dimulai. Variabel awal diisi: <span class="font-mono font-semibold text-unipi-dark">saldo = Rp 1.000.000</span>, <span class="font-mono font-semibold">indeks = 0</span>, <span class="font-mono font-semibold">pin_benar = "123456"</span>. Silakan masukkan kartu ATM (atau klik visual kartu di slot).
+            </p>
+          </div>
+        </div>
+
+        <!-- Tombol Toggle Misi Uji Cabang -->
+        <div class="flex items-center justify-between lg:justify-end gap-2 shrink-0 border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100">
+          <button id="btnToggleCoverage" type="button"
+            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 hover:bg-unipi-soft/50 border border-slate-200 text-xs font-semibold text-slate-700 transition cursor-pointer">
+            <span class="w-2 h-2 rounded-full bg-unipi"></span>
+            <span>Misi Uji Cabang: <strong id="coverageCount" class="font-mono text-unipi-dark">0/12</strong></span>
+            <svg id="coverageChevron" class="w-3.5 h-3.5 text-slate-400 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Collapsible: Coverage Tracker / Misi Uji Cabang -->
+      <div id="coveragePanel" class="hidden border-t border-slate-100 bg-slate-50/80 px-4 py-3 sm:px-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <p class="text-[11px] text-slate-500">
+            Centang otomatis saat Anda menguji setiap cabang <strong>True / False / Else</strong> di mesin ATM (sangat membantu saat presentasi ke dosen):
+          </p>
+          <div class="w-36 h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div id="coverageBar" class="h-full bg-gradient-to-r from-unipi-dark to-unipi-light transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+        <div id="coverageGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+          <!-- Dirender oleh JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2 KOLOM UTAMA ==================== -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+
+      <!-- ==================== KOLOM KIRI: MESIN ATM VIRTUAL ==================== -->
+      <section class="lg:col-span-5 xl:col-span-5">
+        <div class="bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 rounded-[28px] p-4 sm:p-5 shadow-2xl border border-slate-700/80 ring-1 ring-white/5">
+
+          <!-- Bezel Atas Mesin ATM -->
+          <div class="flex items-center justify-between mb-3 px-1">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+              <span class="text-[11px] font-extrabold tracking-[0.2em] uppercase text-slate-200">ATM UNIPI</span>
+            </div>
+            <span class="text-[10px] font-mono font-semibold text-amber-300 tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/25">
+              MENU BERULANG v2.0
+            </span>
+          </div>
+
+          <!-- LAYAR MONITOR ATM -->
+          <div class="atm-glass rounded-2xl border-[6px] border-slate-700/90 shadow-[inset_0_2px_20px_rgba(0,0,0,0.65)] overflow-hidden min-h-[360px] flex flex-col">
+            <!-- Header Layar -->
+            <div class="relative z-10 bg-atm-panel/80 border-b border-teal-400/20 px-4 py-2 flex items-center justify-between text-[11px]">
+              <span class="font-bold text-teal-300 flex items-center gap-1.5 tracking-wide">
+                <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span>
+                <span id="screenHeaderTitle">SELAMAT DATANG</span>
+              </span>
+              <span id="screenClock" class="font-mono text-slate-300 font-semibold">--:--</span>
+            </div>
+
+            <!-- Konten Dinamis Layar -->
+            <div id="atmScreenBody" class="relative z-10 p-4 sm:p-5 flex-1 flex flex-col justify-between text-white">
+              <!-- Diisi oleh JS -->
+            </div>
+
+            <!-- Footer Layar -->
+            <div class="relative z-10 bg-slate-950/75 border-t border-slate-800/90 px-4 py-1.5 flex items-center justify-between text-[10px] text-slate-400">
+              <span id="screenConnectorBadge" class="font-mono font-bold text-amber-400">START</span>
+              <span id="screenInputHint" class="truncate ml-2">Klik tombol layar / keypad</span>
+            </div>
+          </div>
+
+          <!-- KEYPAD 3D + SLOT KARTU + SLOT STRUK -->
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+
+            <!-- Keypad Virtual 3D -->
+            <div class="sm:col-span-7 bg-slate-900/90 rounded-2xl p-3 border border-slate-700/80 shadow-inner">
+              <div class="grid grid-cols-4 gap-2">
+                <button type="button" data-key="1" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">1</button>
+                <button type="button" data-key="2" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">2</button>
+                <button type="button" data-key="3" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">3</button>
+                <button type="button" data-key="CANCEL" class="atm-key bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] py-2.5 rounded-xl cursor-pointer">CANCEL</button>
+
+                <button type="button" data-key="4" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">4</button>
+                <button type="button" data-key="5" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">5</button>
+                <button type="button" data-key="6" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">6</button>
+                <button type="button" data-key="CLEAR" class="atm-key bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] py-2.5 rounded-xl cursor-pointer">CLEAR</button>
+
+                <button type="button" data-key="7" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">7</button>
+                <button type="button" data-key="8" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">8</button>
+                <button type="button" data-key="9" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">9</button>
+                <button type="button" data-key="ENTER" class="atm-key row-span-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] rounded-xl cursor-pointer flex items-center justify-center">ENTER</button>
+
+                <button type="button" data-key="000" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-xs py-2.5 rounded-xl cursor-pointer">000</button>
+                <button type="button" data-key="0" class="atm-key bg-slate-700 hover:bg-slate-600 text-white font-mono font-bold text-base py-2.5 rounded-xl cursor-pointer">0</button>
+                <button type="button" data-key="BACKSPACE" class="atm-key bg-slate-600 hover:bg-slate-500 text-white font-bold text-sm py-2.5 rounded-xl cursor-pointer" title="Hapus 1 digit">⌫</button>
+              </div>
+            </div>
+
+            <!-- Slot Kartu & Slot Struk Thermal -->
+            <div class="sm:col-span-5 flex flex-col gap-3">
+              <!-- Slot Kartu ATM (Bisa diklik saat INSERT_CARD) -->
+              <div class="bg-slate-900/90 rounded-2xl p-3 border border-slate-700/80 flex-1 flex flex-col justify-between overflow-hidden relative min-h-[120px]">
+                <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-slate-400">
+                  <span>Slot Kartu</span>
+                  <span id="cardSlotLed" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]"></span>
+                </div>
+
+                <!-- Celah Kartu -->
+                <div class="relative mt-2 h-2.5 bg-slate-950 rounded-full border border-slate-600 shadow-inner"></div>
+
+                <!-- Visual Kartu ATM -->
+                <div class="relative flex-1 flex items-center justify-center overflow-hidden pt-1">
+                  <button id="visualCard" type="button" onclick="handleVisualCardClick()" title="Klik untuk memasukkan kartu"
+                    class="w-full max-w-[144px] h-16 rounded-xl bg-gradient-to-br from-unipi-dark via-teal-600 to-emerald-700 border border-teal-300/50 p-2 shadow-lg flex flex-col justify-between transition-all duration-700 cursor-pointer hover:brightness-110 text-left relative">
+                    <div class="flex items-center justify-between w-full">
+                      <div class="w-5 h-3.5 rounded-sm bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 border border-amber-800/40"></div>
+                      <span class="text-[7px] font-bold tracking-widest text-amber-200 uppercase">CHIP ATAS</span>
+                    </div>
+                    <div class="flex items-center justify-between w-full text-[7px] font-mono text-teal-100">
+                      <span>UNIPI BANK</span>
+                      <span>•••• 2026</span>
+                    </div>
+                    <!-- Overlay Gembok saat kartu ditahan -->
+                    <div id="cardHeldOverlay" class="hidden absolute inset-0 bg-rose-950/75 rounded-xl flex items-center justify-center gap-1 text-rose-200 text-[9px] font-bold">
+                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                      <span>TERKUNCI</span>
+                    </div>
+                  </button>
+                </div>
+                <p id="cardStatusCaption" class="text-[10px] text-center text-slate-400 font-medium mt-1">
+                  Klik kartu untuk masuk
+                </p>
+              </div>
+
+              <!-- Slot Struk Thermal -->
+              <div class="bg-slate-900/90 rounded-2xl p-3 border border-slate-700/80 relative overflow-hidden">
+                <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  <span>Slot Struk</span>
+                  <span id="receiptLed" class="w-2 h-2 rounded-full bg-slate-600"></span>
+                </div>
+                <div class="h-1.5 bg-slate-950 rounded-full border border-slate-700 mb-2"></div>
+                <div class="flex items-center justify-between gap-2">
+                  <div id="receiptMiniPaper" class="hidden anim-receipt-peek flex items-center gap-1.5 bg-white text-slate-800 px-2 py-1 rounded-b-md text-[9px] font-mono font-bold shadow border-t-2 border-dashed border-slate-300">
+                    <span class="w-1.5 h-1.5 rounded-full bg-unipi animate-ping"></span>
+                    <span>RESI SIAP</span>
+                  </div>
+                  <p id="receiptSlotText" class="text-[11px] text-slate-400 truncate">Belum ada struk</p>
+                  <button id="btnOpenLastReceipt" type="button" disabled
+                    class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-slate-700 text-slate-400 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-unipi hover:text-white transition cursor-pointer shrink-0">
+                    Lihat Struk
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SLOT UANG TUNAI REALISTIS -->
+          <div class="mt-3 bg-slate-900/90 rounded-2xl p-3 border border-slate-700/80 relative overflow-hidden">
+            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              <span>Slot Uang Tunai</span>
+              <span id="cashSlotBadge" class="text-slate-500 font-mono">KOSONG</span>
+            </div>
+            <div class="h-3 bg-slate-950 rounded-full border border-slate-700 shadow-inner"></div>
+            <div id="cashVisualContainer" class="hidden mt-2">
+              <div class="anim-cash-out flex flex-wrap items-center justify-between gap-2 bg-slate-800/90 p-2.5 rounded-xl border border-emerald-500/30">
+                <div id="cashBillsStack" class="flex items-center gap-1.5 flex-wrap">
+                  <!-- Lembaran uang Rp 100.000 (merah) & Rp 50.000 (biru) dirender oleh JS -->
+                </div>
+                <button id="btnTakeCash" type="button"
+                  class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow cursor-pointer shrink-0">
+                  Ambil Uang
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ==================== KOLOM KANAN: PANEL EDUKASI & OTAK ALGORITMA (4 TAB) ==================== -->
+      <section class="lg:col-span-7 xl:col-span-7 flex flex-col bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+
+        <!-- Navigasi 4 Tab -->
+        <div class="flex border-b border-slate-200 bg-slate-50/90 px-2 pt-2 gap-1 overflow-x-auto">
+          <button type="button" data-tab="variabel"
+            class="edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 transition cursor-pointer whitespace-nowrap bg-white text-unipi-dark border-unipi">
+            1. Variabel &amp; Array
+          </button>
+          <button type="button" data-tab="flowchart"
+            class="edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap">
+            2. Peta Flowchart
+          </button>
+          <button type="button" data-tab="pseudocode"
+            class="edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap">
+            3. Pseudocode Live
+          </button>
+          <button type="button" data-tab="log"
+            class="edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap flex items-center gap-1.5">
+            <span>4. Jejak Logika</span>
+            <span id="logCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-200 text-slate-700">0</span>
+          </button>
+        </div>
+
+        <!-- ==================== TAB 1: VARIABEL & ARRAY ==================== -->
+        <div id="tab-variabel" class="edu-tab-panel p-4 sm:p-5 space-y-5">
+          <!-- Variabel Utama -->
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Variabel Utama (Inisialisasi Start)</h2>
+              <span class="text-[11px] font-semibold text-unipi-dark bg-unipi-soft/70 px-2.5 py-0.5 rounded-full">Real-time</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <!-- saldo -->
+              <div id="varCard-saldo" class="col-span-2 p-3.5 rounded-2xl border border-slate-200 bg-white transition">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-mono font-bold text-unipi-dark">saldo</span>
+                  <span id="saldoDeltaBadge" class="hidden text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"></span>
+                </div>
+                <div id="varVal-saldoFmt" class="text-xl sm:text-2xl font-mono font-extrabold text-slate-900 mt-1">Rp 1.000.000</div>
+                <div class="text-[11px] font-mono text-slate-400 mt-0.5">Nilai integer: <span id="varVal-saldo">1000000</span></div>
+              </div>
+
+              <!-- indeks -->
+              <div id="varCard-indeks" class="p-3.5 rounded-2xl border border-slate-200 bg-white transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-mono font-bold text-unipi-dark">indeks</span>
+                  <span class="text-[10px] text-slate-400">int</span>
+                </div>
+                <div id="varVal-indeks" class="text-2xl font-mono font-extrabold text-slate-900 mt-1">0</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">MAX: <span class="font-mono">100</span></div>
+              </div>
+
+              <!-- pin_benar -->
+              <div id="varCard-pin_benar" class="p-3 rounded-2xl border border-slate-200 bg-white transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-mono font-semibold text-slate-600">pin_benar</span>
+                  <button id="btnTogglePinVis" type="button" class="text-[10px] font-bold text-unipi-dark hover:underline cursor-pointer">Lihat</button>
+                </div>
+                <div id="varVal-pin_benar" class="text-base font-mono font-bold text-slate-800 mt-1">••••••</div>
+                <div class="text-[10px] text-slate-400">string</div>
+              </div>
+
+              <!-- percobaan_pin -->
+              <div id="varCard-percobaan_pin" class="p-3 rounded-2xl border border-slate-200 bg-white transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-mono font-semibold text-slate-600">percobaan_pin</span>
+                  <span class="text-[10px] text-slate-400">&lt; 3</span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5">
+                  <span id="varVal-percobaan_pin" class="text-base font-mono font-bold text-slate-800">0 / 3</span>
+                  <div id="pinAttemptDots" class="flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-slate-200 border border-slate-300"></span>
+                    <span class="w-3 h-3 rounded-full bg-slate-200 border border-slate-300"></span>
+                    <span class="w-3 h-3 rounded-full bg-slate-200 border border-slate-300"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- pilihan_menu -->
+              <div id="varCard-pilihan_menu" class="p-3 rounded-2xl border border-slate-200 bg-white transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-mono font-semibold text-slate-600">pilihan_menu</span>
+                  <span class="text-[10px] text-slate-400">input</span>
+                </div>
+                <div id="varVal-pilihan_menu" class="text-base font-mono font-bold text-slate-800 mt-1">-</div>
+                <div id="varDesc-pilihan_menu" class="text-[10px] text-slate-400 truncate">Belum dipilih</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Variabel Transaksi Aktif -->
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Variabel Transaksi Aktif</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 gap-2 text-xs">
+              <div id="varCard-nominal" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">nominal</div>
+                <div id="varVal-nominal" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-jumlah_lembar" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">jumlah_lembar</div>
+                <div id="varVal-jumlah_lembar" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-total_setor" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">total_setor</div>
+                <div id="varVal-total_setor" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-jenis_transfer" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">jenis_transfer</div>
+                <div id="varVal-jenis_transfer" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-kode_bank" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">kode_bank</div>
+                <div id="varVal-kode_bank" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-admin" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">admin</div>
+                <div id="varVal-admin" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-total_transfer" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">total_transfer</div>
+                <div id="varVal-total_transfer" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-pecahan" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">pecahan</div>
+                <div id="varVal-pecahan" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+              <div id="varCard-jumlah_tarik" class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 transition">
+                <div class="font-mono text-[10px] text-slate-500">jumlah_tarik</div>
+                <div id="varVal-jumlah_tarik" class="font-mono font-bold text-slate-800 mt-0.5">-</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visualizer Array riwayat_transaksi -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Visualizer Array <span class="font-mono text-unipi-dark normal-case">riwayat_transaksi[0..99]</span>
+              </h2>
+              <span class="text-[11px] font-mono text-slate-500">
+                Pointer loop <strong class="text-gold-dark">i = <span id="varVal-loopI">-</span></strong>
+              </span>
+            </div>
+            <div id="historyArrayPreview" class="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[215px] overflow-y-auto space-y-1.5">
+              <!-- Diisi oleh JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 2: PETA FLOWCHART INTERAKTIF (ISO 5807) ==================== -->
+        <div id="tab-flowchart" class="edu-tab-panel hidden p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Sub-Flowchart ISO 5807 (Klik Node untuk Belajar)</h2>
+            <div class="flex items-center gap-3 text-[11px]">
+              <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border-2 border-amber-600"></span> Aktif</span>
+              <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-teal-100 border border-teal-700"></span> Dilewati</span>
+            </div>
+          </div>
+
+          <!-- Sub-tab Pilihan Flowchart -->
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-fc="main" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-unipi-dark text-white cursor-pointer">1. Menu Utama</button>
+            <button type="button" data-fc="saldo" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">2. Cek Saldo</button>
+            <button type="button" data-fc="setor" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">3. Setor Tunai</button>
+            <button type="button" data-fc="transfer" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">4. Transfer</button>
+            <button type="button" data-fc="tarik" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">5. Tarik Tunai</button>
+            <button type="button" data-fc="riwayat" class="fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">6. Riwayat</button>
+          </div>
+
+          <!-- Kontainer SVG Flowchart -->
+          <div id="flowchartContainer" class="bg-slate-50 border border-slate-200 rounded-2xl p-3 overflow-x-auto min-h-[370px] flex items-center justify-center">
+            <!-- SVG dirender oleh JS -->
+          </div>
+
+          <!-- Kotak Penjelasan Simbol & Langkah (Otomatis / Saat Node Diklik) -->
+          <div id="nodeExplainBox" class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 text-xs space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="nodeExplainTitle" class="font-bold text-slate-900">Start (Inisialisasi)</span>
+              <span id="nodeExplainSymbol" class="px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[10px] font-mono font-bold text-gold-dark">Terminator</span>
+            </div>
+            <p id="nodeExplainDesc" class="text-slate-700 leading-relaxed">
+              Titik mulai program. Mengisi nilai awal saldo, indeks array, dan PIN benar.
+            </p>
+          </div>
+
+          <!-- Legenda Mini ISO 5807 -->
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[10px] text-slate-500 border-t border-slate-100">
+            <span class="inline-flex items-center gap-1"><span class="w-4 h-2.5 rounded-full border border-slate-500 bg-white"></span> Kapsul: Mulai/Selesai</span>
+            <span class="inline-flex items-center gap-1"><span class="w-4 h-2.5 -skew-x-12 border border-slate-500 bg-white"></span> Jajar Genjang: Input/Output</span>
+            <span class="inline-flex items-center gap-1"><span class="w-4 h-2.5 border border-slate-500 bg-white"></span> Persegi: Proses</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rotate-45 border border-slate-500 bg-white"></span> Belah Ketupat: Keputusan</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full border border-slate-500 bg-white"></span> Lingkaran: Penghubung (A1)</span>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 3: PSEUDOCODE LIVE ==================== -->
+        <div id="tab-pseudocode" class="edu-tab-panel hidden p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Pseudocode Terstruktur (Sinkron Live)</h2>
+              <p class="text-[11px] text-slate-400">Baris berwarna kuning adalah instruksi yang sedang dieksekusi oleh ATM.</p>
+            </div>
+            <span id="pseudoModuleBadge" class="px-2.5 py-1 rounded-lg bg-unipi-soft text-unipi-dark font-mono text-[11px] font-bold">MODUL: MENU UTAMA</span>
+          </div>
+
+          <div id="pseudocodeContainer" class="bg-slate-900 text-slate-200 rounded-2xl p-3 sm:p-4 font-mono text-xs overflow-x-auto max-h-[430px] overflow-y-auto space-y-0.5 shadow-inner border border-slate-800">
+            <!-- Baris pseudocode dirender oleh JS -->
+          </div>
+        </div>
+
+        <!-- ==================== TAB 4: JEJAK LOGIKA (EXECUTION TRACE) ==================== -->
+        <div id="tab-log" class="edu-tab-panel hidden p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-logfilter="ALL" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-unipi-dark text-white cursor-pointer">Semua</button>
+              <button type="button" data-logfilter="KEPUTUSAN" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Keputusan</button>
+              <button type="button" data-logfilter="PROSES" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Proses</button>
+              <button type="button" data-logfilter="OUTPUT" class="log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Output</button>
+            </div>
+            <button id="btnClearLog" type="button"
+              class="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition cursor-pointer">
+              Hapus Log
+            </button>
+          </div>
+
+          <div id="logicLogList" class="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[430px] overflow-y-auto space-y-2 text-xs font-mono">
+            <p class="text-slate-400 italic text-center py-8 font-sans">Belum ada jejak logika.</p>
+          </div>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== MODAL PANDUAN CEPAT ==================== -->
+  <div id="modalGuide" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-gradient-to-r from-unipi-dark to-unipi p-5 text-white flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-amber-200">3 Langkah Mudah</span>
+          <h3 class="text-lg font-extrabold">Panduan Cepat Simulasi</h3>
+        </div>
+        <button id="btnCloseGuide" type="button" class="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl p-1.5 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5 text-xs sm:text-sm text-slate-600">
+        <div class="flex gap-3 items-start">
+          <span class="w-7 h-7 rounded-xl bg-unipi-soft text-unipi-dark font-extrabold flex items-center justify-center shrink-0">1</span>
+          <div>
+            <p class="font-bold text-slate-900">Operasikan Mesin ATM di Kiri</p>
+            <p class="text-xs mt-0.5">Masukkan kartu, ketik PIN (<strong class="font-mono text-unipi-dark">123456</strong>), lalu coba transaksi. Keypad ATM virtual bisa dipakai untuk mengetik angka di semua form!</p>
+          </div>
+        </div>
+        <div class="flex gap-3 items-start">
+          <span class="w-7 h-7 rounded-xl bg-amber-100 text-gold-dark font-extrabold flex items-center justify-center shrink-0">2</span>
+          <div>
+            <p class="font-bold text-slate-900">Pantau Otak Algoritma di Kanan</p>
+            <p class="text-xs mt-0.5">Lihat perubahan variabel &amp; array secara langsung, ikuti sorotan kuning pada <strong>Flowchart ISO 5807</strong> (bisa diklik!) dan <strong>Pseudocode Live</strong>.</p>
+          </div>
+        </div>
+        <div class="flex gap-3 items-start">
+          <span class="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 font-extrabold flex items-center justify-center shrink-0">3</span>
+          <div>
+            <p class="font-bold text-slate-900">Uji Semua Cabang True &amp; False</p>
+            <p class="text-xs mt-0.5">Buka <strong>Misi Uji Cabang</strong> di bagian atas untuk memastikan semua skenario (Kartu Rusak, PIN Salah 3x, Menu Else, Loop Riwayat) sudah didemokan.</p>
+          </div>
+        </div>
+        <button id="btnStartFromGuide" type="button" class="w-full py-2.5 rounded-xl bg-unipi-dark hover:bg-unipi text-white font-bold text-xs cursor-pointer mt-2">
+          Mengerti, Mulai Simulasi!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL INFO KELOMPOK ==================== -->
+  <div id="modalInfo" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-gradient-to-r from-unipi-dark to-unipi p-5 text-white flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-amber-200">Tugas Logika &amp; Algoritma</span>
+          <h3 class="text-lg font-extrabold leading-snug mt-0.5">Kelompok 3 &mdash; UNIPI</h3>
+          <p class="text-xs text-teal-100 mt-0.5">Universitas Insan Pembangunan Indonesia</p>
+        </div>
+        <button id="btnCloseInfo" type="button" class="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl p-1.5 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-sm max-h-[75vh] overflow-y-auto">
+        <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 text-xs space-y-1 text-slate-600">
+          <p><strong class="text-slate-800">Program Studi:</strong> Sistem Informasi</p>
+          <p><strong class="text-slate-800">Fakultas:</strong> Fakultas Ilmu Komputer</p>
+          <p><strong class="text-slate-800">Dosen Pengampu:</strong> Muhammad Nur Kasyfillah Hardjo, S.T., M.kom.</p>
+          <p><strong class="text-slate-800">Alamat:</strong> Jl. Raya Serang No. Km. 10 (Bitung), Kadu Jaya, Kec. Curug, Kabupaten Tangerang, Banten 15810</p>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Anggota Kelompok 3 (6 Mahasiswa)</h4>
+          <div class="border border-slate-200 rounded-2xl overflow-hidden">
+            <table class="w-full text-xs">
+              <thead class="bg-slate-100 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2 text-left w-10">No</th>
+                  <th class="px-3 py-2 text-left">Nama Mahasiswa</th>
+                  <th class="px-3 py-2 text-right font-mono">NIM</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr><td class="px-3 py-2 text-slate-400">1</td><td class="px-3 py-2 font-semibold text-slate-800">HASYIFAH ZAHRATUN NI'MAH</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804067</td></tr>
+                <tr><td class="px-3 py-2 text-slate-400">2</td><td class="px-3 py-2 font-semibold text-slate-800">SABRINA MALVA HUSNIA</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804057</td></tr>
+                <tr><td class="px-3 py-2 text-slate-400">3</td><td class="px-3 py-2 font-semibold text-slate-800">MUHAMMAD FAKHRI JUNAEDI</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804026</td></tr>
+                <tr><td class="px-3 py-2 text-slate-400">4</td><td class="px-3 py-2 font-semibold text-slate-800">NIZAR JADULHAQI</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804062</td></tr>
+                <tr><td class="px-3 py-2 text-slate-400">5</td><td class="px-3 py-2 font-semibold text-slate-800">LALUNA SUSAN ODYSSEY</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804058</td></tr>
+                <tr><td class="px-3 py-2 text-slate-400">6</td><td class="px-3 py-2 font-semibold text-slate-800">IQBAL PUTRA PERKASA</td><td class="px-3 py-2 text-right font-mono text-unipi-dark">2026804066</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL STRUK THERMAL ==================== -->
+  <div id="modalReceipt" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div id="receiptPrintArea" class="bg-white rounded-t-3xl max-w-sm w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white p-4 text-center border-b-2 border-dashed border-slate-400">
+        <p class="text-[10px] font-bold tracking-widest uppercase text-amber-400">Struk Thermal Simulasi</p>
+        <h3 class="text-base font-extrabold mt-0.5">ATM UNIPI</h3>
+        <p class="text-[10px] text-slate-400">Kelompok 3 &bull; Logika &amp; Algoritma</p>
+      </div>
+
+      <div id="receiptContent" class="p-5 font-mono text-xs text-slate-700 space-y-2.5 bg-white">
+        <!-- Isi struk dari JS -->
+      </div>
+
+      <div class="h-3 bg-slate-100 thermal-edge no-print"></div>
+
+      <div class="no-print p-4 bg-slate-100 flex flex-wrap gap-2 justify-end">
+        <button id="btnCopyReceipt" type="button"
+          class="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer">
+          Salin Teks
+        </button>
+        <button id="btnPrintReceipt" type="button"
+          class="px-3 py-2 rounded-xl text-xs font-bold bg-unipi-dark text-white hover:bg-unipi cursor-pointer">
+          Cetak Struk
+        </button>
+        <button id="btnCloseReceipt" type="button"
+          class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-8 pt-2 text-center text-xs text-slate-400">
+    Simulasi ATM Dengan Menu Berulang &bull; Kelompok 3 &bull; Program Studi Sistem Informasi &bull; Universitas Insan Pembangunan Indonesia
+  </footer>
+
+  <!-- ==================== LOGIKA JAVASCRIPT LENGKAP ==================== -->
+  <script>
+    'use strict';
+
+    // ---------------------------------------------------------
+    // 1. KONSTANTA, MISI UJI CABANG, DAN DATA FLOWCHART/PSEUDOCODE
+    // ---------------------------------------------------------
+    const MAX_RIWAYAT = 100;
+    const PIN_BENAR = '123456';
+
+    const COVERAGE_MISSIONS = [
+      { id: 'card_false', label: 'Kartu Rusak (F)' },
+      { id: 'pin_wrong', label: 'PIN Salah (<3)' },
+      { id: 'pin_held', label: 'Kartu Ditahan (3x)' },
+      { id: 'cek_saldo', label: 'Cek Saldo' },
+      { id: 'setor_own', label: 'Setor Rek Sendiri' },
+      { id: 'setor_other', label: 'Setor Rek Lain' },
+      { id: 'tf_same', label: 'Transfer Sesama' },
+      { id: 'tf_inter', label: 'Transfer Antar Bank' },
+      { id: 'tarik_quick', label: 'Tarik Cepat' },
+      { id: 'tarik_manual', label: 'Tarik Manual' },
+      { id: 'riwayat_loop', label: 'Loop Riwayat' },
+      { id: 'menu_else_exit', label: 'Menu Else / Keluar' }
+    ];
+
+    const NODE_EXPLANATIONS = {
+      start: { title: 'Start & Inisialisasi', symbol: 'Terminator + Proses', desc: 'Memulai program dan menyiapkan variabel awal: saldo = 1.000.000, indeks = 0, MAX_RIWAYAT = 100, pin_benar = "123456", percobaan_pin = 0.' },
+      card_read: { title: 'Sistem Baca Kartu?', symbol: 'Keputusan (Decision)', desc: 'Mengecek apakah chip kartu ATM dapat dibaca oleh mesin. Jika Ya (True) lanjut ke input PIN; jika Tidak (False) kartu ditolak.' },
+      card_err: { title: 'Kartu Tidak Terbaca → End', symbol: 'Output + Terminator', desc: 'Cabang False: Menampilkan pesan "Kartu tidak terbaca", mengeluarkan kartu dari slot, lalu program berakhir.' },
+      input_pin: { title: 'Input input_pin', symbol: 'Input / Output', desc: 'Menerima 6 digit angka PIN dari nasabah melalui keypad atau keyboard.' },
+      pin_retry: { title: 'input_pin == pin_benar?', symbol: 'Keputusan (Decision)', desc: 'Membandingkan PIN yang dimasukkan dengan pin_benar ("123456"). Jika salah, percobaan_pin ditambah 1 lalu dicek apakah masih < 3.' },
+      pin_held: { title: 'percobaan_pin >= 3 → Ditahan', symbol: 'Output + Terminator', desc: 'Batas 3 kali percobaan terlampaui! Menampilkan "Kartu ditahan, transaksi dibatalkan", mengunci kartu, dan mengakhiri program.' },
+      menu_out: { title: 'Menu Utama (Connector A1)', symbol: 'Connector + Input/Output', desc: 'Pusat perulangan (Menu Berulang). Menampilkan pilihan 1-6 dan membaca variabel pilihan_menu.' },
+      menu_else: { title: 'Cabang Else: Tidak Valid', symbol: 'Output', desc: 'Dijalankan jika pilihan_menu bukan 1 sampai 6. Menampilkan "Pilihan tidak valid" lalu kembali berulang ke A1.' },
+      exit_node: { title: '6: Keluar → End', symbol: 'Output + Terminator', desc: 'Menampilkan "Terima kasih", mengeluarkan kartu ATM dari slot, dan mengakhiri perulangan program.' },
+      s_out: { title: 'Output Saldo Saat Ini', symbol: 'Input / Output', desc: 'Menampilkan teks "Saldo Anda saat ini: Rp" + saldo, lalu otomatis kembali ke Connector A1.' },
+      st_in: { title: 'Input nominal & jumlah_lembar', symbol: 'Input / Output', desc: 'Menerima input pecahan uang (50.000 / 100.000) dan banyaknya lembar uang yang disetor.' },
+      st_err: { title: 'Validasi Pecahan & Lembar', symbol: 'Keputusan (Decision)', desc: 'Mengecek syarat: (nominal == 50000 ATAU 100000) DAN (jumlah_lembar > 0). Jika False, kembali ke A1 dengan pesan error.' },
+      st_own: { title: 'Setor ke Rekening Sendiri?', symbol: 'Keputusan (Decision)', desc: 'Jika True: saldo bertambah sebesar total_setor. Jika False: lanjut ke input rek_tujuan tanpa mengubah saldo sendiri.' },
+      st_other: { title: 'Input rek_tujuan (Rek Lain)', symbol: 'Input / Output', desc: 'Menerima nomor rekening tujuan. Sesuai flowchart, saldo pemilik kartu TIDAK diubah.' },
+      st_done: { title: 'Simpan Riwayat & Resi → A1', symbol: 'Proses + Output', desc: 'Menyimpan catatan ke riwayat_transaksi[indeks], menaikkan indeks = indeks + 1, mencetak resi, lalu kembali ke A1.' },
+      tf_type: { title: 'jenis_transfer == 2?', symbol: 'Keputusan (Decision)', desc: 'Menentukan biaya admin: jika Antar Bank (2 / True) maka admin = 6.500 & input kode_bank; jika Sesama Bank (1 / False) maka admin = 0.' },
+      tf_in: { title: 'Input rek_tujuan & nominal', symbol: 'Input / Output', desc: 'Menerima nomor rekening tujuan dan nominal transfer dari nasabah.' },
+      tf_err1: { title: 'nominal_transfer > 0?', symbol: 'Keputusan (Decision)', desc: 'Memastikan nominal transfer lebih besar dari 0. Jika False, transaksi ditolak dan kembali ke A1.' },
+      tf_err2: { title: 'saldo >= total_transfer?', symbol: 'Keputusan (Decision)', desc: 'Mengecek kecukupan saldo terhadap (nominal + admin). Jika False, tampil "Saldo Tidak Mencukupi" dan kembali ke A1.' },
+      tf_done: { title: 'Kurangi Saldo & Struk → A1', symbol: 'Proses + Output', desc: 'Mengurangi saldo dengan total_transfer, menyimpan ke array riwayat_transaksi, mencetak struk, lalu kembali ke A1.' },
+      tk_list: { title: 'Pilih Nominal Cepat?', symbol: 'Keputusan (Decision)', desc: 'Jika True: langsung pakai nominal 100k/200k/500k/1jt. Jika False: masuk ke input manual & cek kelipatan pecahan.' },
+      tk_mod: { title: 'Cek Kelipatan (mod pecahan)', symbol: 'Keputusan (Decision)', desc: 'Mengecek syarat: (jumlah_tarik > 0) DAN (jumlah_tarik mod pecahan == 0). Jika False, kembali ke A1.' },
+      tk_err2: { title: 'saldo >= jumlah_tarik?', symbol: 'Keputusan (Decision)', desc: 'Memastikan saldo cukup untuk ditarik. Jika True, saldo dikurangi dan transaksi dicatat ke array.' },
+      tk_show: { title: 'Tampilkan Sisa Saldo?', symbol: 'Keputusan (Decision)', desc: 'Menanyakan kepada nasabah apakah ingin menampilkan sisa saldo akhir di layar sebelum mengambil uang.' },
+      tk_done: { title: 'Keluarkan Uang & Struk → A1', symbol: 'Output + Connector', desc: 'Mengeluarkan lembaran uang di slot tunai sesuai pecahan, mencetak struk, lalu kembali ke Menu Utama (A1).' },
+      rw_empty: { title: 'indeks == 0?', symbol: 'Keputusan (Decision)', desc: 'Mengecek apakah array riwayat masih kosong. Jika True, tampilkan "Belum ada riwayat transaksi" dan kembali ke A1.' },
+      rw_loop: { title: 'Perulangan: i < indeks?', symbol: 'Keputusan (Loop)', desc: 'Selama i lebih kecil dari indeks, tampilkan elemen riwayat_transaksi[i] lalu naikkan i = i + 1.' },
+      rw_done: { title: 'Loop Selesai → Kembali A1', symbol: 'Connector', desc: 'Ketika i == indeks, kondisi i < indeks menjadi False, loop berhenti dan program kembali ke Menu Utama (A1).' }
+    };
+
+    const PSEUDOCODE_MODULES = {
+      main: {
+        title: 'MODUL: MENU UTAMA & LOGIN',
+        lines: [
+          { id: 'start', text: 'MULAI // saldo←1000000; indeks←0; pin_benar←"123456"; percobaan_pin←0' },
+          { id: 'card_read', text: 'JIKA (Sistem_Baca_Kartu == FALSE) MAKA' },
+          { id: 'card_err', text: '   TAMPILKAN "Kartu tidak terbaca"; KELUARKAN_KARTU; SELESAI' },
+          { id: 'input_pin', text: 'ULANGI: INPUT input_pin' },
+          { id: 'pin_retry', text: '   JIKA (input_pin != pin_benar) MAKA percobaan_pin ← percobaan_pin + 1' },
+          { id: 'pin_held', text: '      JIKA (percobaan_pin >= 3) MAKA TAMPILKAN "Kartu ditahan"; SELESAI' },
+          { id: 'menu_out', text: 'A1 (ULANGI MENU): TAMPILKAN Menu 1..6; INPUT pilihan_menu' },
+          { id: 'menu_else', text: '   SELAIN 1..6 (ELSE): TAMPILKAN "Pilihan tidak valid" → KEMBALI A1' },
+          { id: 'exit_node', text: '   JIKA (pilihan_menu == 6): TAMPILKAN "Terima kasih"; KELUARKAN_KARTU; SELESAI' }
+        ]
+      },
+      saldo: {
+        title: 'MODUL 1: CEK SALDO',
+        lines: [
+          { id: 's_start', text: '// Masuk dari Connector 1 (pilihan_menu == 1)' },
+          { id: 's_out', text: 'TAMPILKAN "Saldo Anda saat ini: Rp" + saldo' },
+          { id: 's_end', text: 'KEMBALI KE Connector A1 (Menu Utama)' }
+        ]
+      },
+      setor: {
+        title: 'MODUL 2: SETOR TUNAI',
+        lines: [
+          { id: 'st_in', text: 'INPUT nominal, jumlah_lembar' },
+          { id: 'st_err', text: 'JIKA NOT ((nominal==50000 ATAU 100000) DAN jumlah_lembar>0) MAKA' },
+          { id: 'st_err2', text: '   TAMPILKAN "Pecahan wajib 50.000/100.000 & lembar > 0"; KEMBALI A1' },
+          { id: 'st_calc', text: 'total_setor ← nominal * jumlah_lembar' },
+          { id: 'st_own', text: 'JIKA (Setor_Ke_Rek_Sendiri == TRUE) MAKA' },
+          { id: 'st_own2', text: '   saldo ← saldo + total_setor' },
+          { id: 'st_other', text: 'LAINNYA: INPUT rek_tujuan // saldo sendiri TIDAK diubah' },
+          { id: 'st_done', text: 'riwayat_transaksi[indeks] ← catatan; indeks ← indeks + 1; CETAK_RESI → A1' }
+        ]
+      },
+      transfer: {
+        title: 'MODUL 3: TRANSFER',
+        lines: [
+          { id: 'tf_type', text: 'INPUT jenis_transfer // 1: Sesama (admin←0), 2: Antar Bank (admin←6500)' },
+          { id: 'tf_in', text: 'INPUT rek_tujuan, nominal_transfer' },
+          { id: 'tf_err1', text: 'JIKA (nominal_transfer <= 0) MAKA TAMPILKAN "Nominal > 0"; KEMBALI A1' },
+          { id: 'tf_calc', text: 'total_transfer ← nominal_transfer + admin' },
+          { id: 'tf_err2', text: 'JIKA (saldo < total_transfer) MAKA TAMPILKAN "Saldo Tidak Mencukupi"; KEMBALI A1' },
+          { id: 'tf_done', text: 'saldo ← saldo - total_transfer; SIMPAN_RIWAYAT; CETAK_STRUK → A1' }
+        ]
+      },
+      tarik: {
+        title: 'MODUL 4: TARIK TUNAI',
+        lines: [
+          { id: 'tk_list', text: 'JIKA (Pilih_Nominal_Cepat == TRUE) MAKA jumlah_tarik ← nominal_cepat' },
+          { id: 'tk_mod', text: 'LAINNYA: INPUT pecahan, jumlah_tarik; CEK (jumlah_tarik>0 DAN mod pecahan==0)' },
+          { id: 'tk_err2', text: 'JIKA (saldo < jumlah_tarik) MAKA TAMPILKAN "Saldo Tidak Mencukupi"; KEMBALI A1' },
+          { id: 'tk_proc', text: 'saldo ← saldo - jumlah_tarik; riwayat_transaksi[indeks] ← catatan; indeks++' },
+          { id: 'tk_show', text: 'TANYA: Tampilkan sisa saldo? (Ya / Tidak)' },
+          { id: 'tk_done', text: 'KELUARKAN_UANG(jumlah_tarik); CETAK_STRUK → KEMBALI A1' }
+        ]
+      },
+      riwayat: {
+        title: 'MODUL 5: RIWAYAT TRANSAKSI (LOOP)',
+        lines: [
+          { id: 'rw_empty', text: 'JIKA (indeks == 0) MAKA TAMPILKAN "Belum ada riwayat transaksi"; KEMBALI A1' },
+          { id: 'rw_init', text: 'i ← 0' },
+          { id: 'rw_loop', text: 'SELAMA (i < indeks) LAKUKAN' },
+          { id: 'rw_out', text: '   TAMPILKAN (i + 1) + ". " + riwayat_transaksi[i]' },
+          { id: 'rw_inc', text: '   i ← i + 1' },
+          { id: 'rw_done', text: 'SELESAI SELAMA → KEMBALI KE Connector A1' }
+        ]
+      }
+    };
+
+    // ---------------------------------------------------------
+    // 2. STATE APLIKASI
+    // ---------------------------------------------------------
+    let state = {};
+    let audioCtx = null;
+    let soundEnabled = false;
+    let showPinTrueValue = false;
+    let activeFlowchartTab = 'main';
+    let currentFcNode = 'start';
+    let visitedNodes = new Set(['start']);
+    let completedMissions = new Set();
+    let activeLogFilter = 'ALL';
+    let lastFocusedInput = null;
+    let loopTimer = null;
+
+    function createInitialState() {
+      return {
+        saldo: 1000000,
+        lastSaldoDelta: null,
+        indeks: 0,
+        MAX_RIWAYAT: MAX_RIWAYAT,
+        riwayat_transaksi: [],
+        pin_benar: PIN_BENAR,
+        percobaan_pin: 0,
+        pilihan_menu: null,
+
+        nominal: null,
+        jumlah_lembar: null,
+        total_setor: null,
+        rek_tujuan: '',
+        jenis_transfer: null,
+        kode_bank: '',
+        admin: null,
+        total_transfer: null,
+        label_transfer: '',
+        pecahan: null,
+        jumlah_tarik: null,
+        loop_i: null,
+
+        stage: 'INSERT_CARD',
+        cardReadable: true,
+        pinInputBuffer: '',
+        pinMasked: true,
+        feedback: null,
+        lastReceipt: null,
+        logs: []
+      };
+    }
+
+    // ---------------------------------------------------------
+    // 3. HELPER: FORMAT, AUDIO WEB API, TOAST, NARATOR, COVERAGE
+    // ---------------------------------------------------------
+    function formatRp(num) {
+      const n = Number(num) || 0;
+      return 'Rp ' + n.toLocaleString('id-ID');
+    }
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq = 880, duration = 0.06, type = 'sine', vol = 0.05) {
+      if (!soundEnabled) return;
+      try {
+        ensureAudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playSuccessChime() {
+      if (!soundEnabled) return;
+      playTone(784, 0.08, 'sine', 0.05);
+      setTimeout(() => playTone(1046, 0.14, 'sine', 0.05), 90);
+    }
+
+    function playErrorBuzz() {
+      if (!soundEnabled) return;
+      playTone(220, 0.18, 'sawtooth', 0.05);
+      setTimeout(() => playTone(185, 0.22, 'sawtooth', 0.05), 140);
+    }
+
+    function playCashCounterSound() {
+      if (!soundEnabled) return;
+      for (let k = 0; k < 5; k++) {
+        setTimeout(() => playTone(1400 + (k % 2) * 200, 0.03, 'square', 0.025), k * 65);
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warn: 'bg-amber-500 text-slate-950 border-amber-400',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg border transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateX(14px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function updateNarrator(connector, stageLabel, htmlText, tone = 'info') {
+      document.getElementById('narratorConnector').textContent = connector;
+      document.getElementById('narratorStage').textContent = stageLabel;
+      document.getElementById('narratorText').innerHTML = htmlText;
+
+      const iconBox = document.getElementById('narratorIconBox');
+      const tones = {
+        info: 'bg-unipi-soft text-unipi-dark',
+        success: 'bg-emerald-100 text-emerald-700',
+        error: 'bg-rose-100 text-rose-700',
+        warn: 'bg-amber-100 text-gold-dark'
+      };
+      iconBox.className = `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${tones[tone] || tones.info}`;
+    }
+
+    function markMission(id) {
+      if (!completedMissions.has(id)) {
+        completedMissions.add(id);
+        renderCoverage();
+      }
+    }
+
+    function renderCoverage() {
+      const done = completedMissions.size;
+      const total = COVERAGE_MISSIONS.length;
+      document.getElementById('coverageCount').textContent = `${done}/${total}`;
+      document.getElementById('coverageBar').style.width = `${Math.round((done / total) * 100)}%`;
+
+      document.getElementById('coverageGrid').innerHTML = COVERAGE_MISSIONS.map(m => {
+        const isDone = completedMissions.has(m.id);
+        return `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium ${isDone ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-white border-slate-200 text-slate-500'}">
+            <span class="w-4 h-4 rounded-full flex items-center justify-center text-[10px] shrink-0 ${isDone ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400'}">
+              ${isDone ? '✓' : '•'}
+            </span>
+            <span class="truncate">${m.label}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addLog(category, badge, message, tone = 'neutral') {
+      const timeStr = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ category, badge, message, tone, timeStr });
+      if (state.logs.length > 150) state.logs.pop();
+      renderLogs();
+    }
+
+    function flashVar(id) {
+      const el = document.getElementById('varCard-' + id);
+      if (!el) return;
+      el.classList.remove('flash-update');
+      void el.offsetWidth;
+      el.classList.add('flash-update');
+    }
+
+    function setFlowNode(fcTab, nodeId) {
+      activeFlowchartTab = fcTab;
+      currentFcNode = nodeId;
+      visitedNodes.add(nodeId);
+      renderFlowchartTabs();
+      renderFlowchartSVG(activeFlowchartTab);
+      showNodeExplanation(nodeId);
+      renderPseudocode(fcTab, nodeId);
+    }
+
+    function showNodeExplanation(nodeId) {
+      const info = NODE_EXPLANATIONS[nodeId] || { title: nodeId, symbol: 'Simbol Flowchart', desc: 'Klik node lain pada diagram untuk membaca penjelasannya.' };
+      document.getElementById('nodeExplainTitle').textContent = info.title;
+      document.getElementById('nodeExplainSymbol').textContent = info.symbol;
+      document.getElementById('nodeExplainDesc').textContent = info.desc;
+    }
+
+    // ---------------------------------------------------------
+    // 4. STRUK THERMAL, KARTU, & VISUAL UANG TUNAI
+    // ---------------------------------------------------------
+    function saveReceipt(title, rows) {
+      const now = new Date();
+      const refNo = 'UNIPI-' + Math.floor(100000 + Math.random() * 900000);
+      state.lastReceipt = {
+        title,
+        date: now.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' }),
+        refNo,
+        rows,
+        saldoAkhir: state.saldo
+      };
+      const btn = document.getElementById('btnOpenLastReceipt');
+      btn.disabled = false;
+      btn.className = 'px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-unipi text-white hover:bg-unipi-dark transition cursor-pointer shrink-0';
+      document.getElementById('receiptSlotText').classList.add('hidden');
+      const mini = document.getElementById('receiptMiniPaper');
+      mini.classList.remove('hidden');
+      document.getElementById('receiptLed').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+    }
+
+    function openReceiptModal() {
+      if (!state.lastReceipt) return;
+      const r = state.lastReceipt;
+      const rowsHtml = r.rows.map(row => `
+        <div class="flex justify-between gap-3">
+          <span class="text-slate-500">${row.label}</span>
+          <span class="font-bold text-slate-900 text-right">${row.value}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('receiptContent').innerHTML = `
+        <div class="text-center text-[11px] text-slate-500 pb-2 border-b border-dashed border-slate-300">
+          <div>${r.date}</div>
+          <div>NO. REF: <span class="font-bold text-slate-800">${r.refNo}</span></div>
+        </div>
+        <div class="text-center font-bold text-unipi-dark text-xs py-1 uppercase">${r.title}</div>
+        <div class="space-y-1.5 border-y border-dashed border-slate-300 py-3">
+          ${rowsHtml}
+        </div>
+        <div class="flex justify-between items-center pt-1 text-xs">
+          <span class="font-semibold text-slate-600">SALDO AKHIR</span>
+          <span class="font-bold text-sm text-unipi-dark">${formatRp(r.saldoAkhir)}</span>
+        </div>
+        <p class="text-center text-[10px] text-slate-400 pt-2">Terima kasih telah menggunakan ATM UNIPI</p>
+      `;
+      const modal = document.getElementById('modalReceipt');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAllModals() {
+      ['modalInfo', 'modalGuide', 'modalReceipt'].forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+    }
+
+    function setCardVisual(mode) {
+      const card = document.getElementById('visualCard');
+      const caption = document.getElementById('cardStatusCaption');
+      const led = document.getElementById('cardSlotLed');
+      const heldOverlay = document.getElementById('cardHeldOverlay');
+
+      card.classList.remove('anim-card-in', 'anim-card-out', 'anim-card-held');
+      heldOverlay.classList.add('hidden');
+
+      if (mode === 'ready') {
+        caption.textContent = 'Klik kartu untuk masuk';
+        led.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]';
+      } else if (mode === 'in') {
+        card.classList.add('anim-card-in');
+        caption.textContent = 'Kartu di dalam mesin';
+        led.className = 'w-2.5 h-2.5 rounded-full bg-teal-400';
+      } else if (mode === 'out') {
+        card.classList.add('anim-card-out');
+        caption.textContent = 'Silakan ambil kartu Anda';
+        led.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+      } else if (mode === 'held') {
+        card.classList.add('anim-card-held');
+        heldOverlay.classList.remove('hidden');
+        caption.textContent = 'Kartu DITAHAN mesin!';
+        led.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]';
+      }
+    }
+
+    function handleVisualCardClick() {
+      if (state.stage === 'INSERT_CARD') {
+        handleInsertCard();
+      }
+    }
+
+    function showCashDispense(amount, pecahanPref) {
+      const container = document.getElementById('cashVisualContainer');
+      const stack = document.getElementById('cashBillsStack');
+      document.getElementById('cashSlotBadge').textContent = formatRp(amount);
+      document.getElementById('cashSlotBadge').className = 'text-emerald-400 font-mono font-bold';
+
+      // Hitung lembaran merah (100rb) & biru (50rb)
+      let count100 = 0;
+      let count50 = 0;
+      if (pecahanPref === 50000) {
+        count50 = Math.floor(amount / 50000);
+      } else {
+        count100 = Math.floor(amount / 100000);
+        count50 = Math.floor((amount % 100000) / 50000);
+      }
+
+      let billsHtml = '';
+      if (count100 > 0) {
+        billsHtml += `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-rose-700 to-rose-500 border border-rose-300/60 text-white shadow">
+            <span class="font-mono font-extrabold text-[11px]">100K</span>
+            <span class="text-[10px] bg-black/25 px-1.5 py-0.5 rounded font-mono">&times;${count100}</span>
+          </div>
+        `;
+      }
+      if (count50 > 0) {
+        billsHtml += `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-sky-700 to-blue-500 border border-sky-300/60 text-white shadow">
+            <span class="font-mono font-extrabold text-[11px]">50K</span>
+            <span class="text-[10px] bg-black/25 px-1.5 py-0.5 rounded font-mono">&times;${count50}</span>
+          </div>
+        `;
+      }
+      stack.innerHTML = billsHtml;
+      container.classList.remove('hidden');
+      playCashCounterSound();
+    }
+
+    function hideCashDispense() {
+      document.getElementById('cashVisualContainer').classList.add('hidden');
+      document.getElementById('cashSlotBadge').textContent = 'KOSONG';
+      document.getElementById('cashSlotBadge').className = 'text-slate-500 font-mono';
+    }
+
+    // ---------------------------------------------------------
+    // 5. RENDER PANEL VARIABEL, PSEUDOCODE, DAN LOG
+    // ---------------------------------------------------------
+    function renderVariables() {
+      document.getElementById('varVal-saldoFmt').textContent = formatRp(state.saldo);
+      document.getElementById('varVal-saldo').textContent = state.saldo;
+
+      const deltaBadge = document.getElementById('saldoDeltaBadge');
+      if (state.lastSaldoDelta) {
+        deltaBadge.classList.remove('hidden');
+        const isPos = state.lastSaldoDelta > 0;
+        deltaBadge.textContent = (isPos ? '+' : '-') + formatRp(Math.abs(state.lastSaldoDelta));
+        deltaBadge.className = isPos
+          ? 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700'
+          : 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+      } else {
+        deltaBadge.classList.add('hidden');
+      }
+
+      document.getElementById('varVal-indeks').textContent = state.indeks;
+      document.getElementById('varVal-pin_benar').textContent = showPinTrueValue ? state.pin_benar : '••••••';
+      document.getElementById('varVal-percobaan_pin').textContent = `${state.percobaan_pin} / 3`;
+
+      const dots = document.getElementById('pinAttemptDots').children;
+      for (let idx = 0; idx < 3; idx++) {
+        dots[idx].className = idx < state.percobaan_pin
+          ? 'w-3 h-3 rounded-full bg-rose-500 border border-rose-700 shadow-sm'
+          : 'w-3 h-3 rounded-full bg-slate-200 border border-slate-300';
+      }
+
+      const menuLabels = { 1: 'Cek Saldo', 2: 'Setor Tunai', 3: 'Transfer', 4: 'Tarik Tunai', 5: 'Riwayat', 6: 'Keluar' };
+      document.getElementById('varVal-pilihan_menu').textContent = state.pilihan_menu !== null ? state.pilihan_menu : '-';
+      document.getElementById('varDesc-pilihan_menu').textContent = state.pilihan_menu === null
+        ? 'Belum dipilih'
+        : (menuLabels[state.pilihan_menu] || 'Else: Tidak valid');
+
+      document.getElementById('varVal-nominal').textContent = state.nominal !== null ? formatRp(state.nominal) : '-';
+      document.getElementById('varVal-jumlah_lembar').textContent = state.jumlah_lembar !== null ? state.jumlah_lembar : '-';
+      document.getElementById('varVal-total_setor').textContent = state.total_setor !== null ? formatRp(state.total_setor) : '-';
+      document.getElementById('varVal-jenis_transfer').textContent = state.jenis_transfer !== null ? state.jenis_transfer : '-';
+      document.getElementById('varVal-kode_bank').textContent = state.kode_bank || '-';
+      document.getElementById('varVal-admin').textContent = state.admin !== null ? formatRp(state.admin) : '-';
+      document.getElementById('varVal-total_transfer').textContent = state.total_transfer !== null ? formatRp(state.total_transfer) : '-';
+      document.getElementById('varVal-pecahan').textContent = state.pecahan !== null ? formatRp(state.pecahan) : '-';
+      document.getElementById('varVal-jumlah_tarik').textContent = state.jumlah_tarik !== null ? formatRp(state.jumlah_tarik) : '-';
+      document.getElementById('varVal-loopI').textContent = state.loop_i !== null ? state.loop_i : '-';
+
+      // Visualizer Array riwayat_transaksi
+      const arrEl = document.getElementById('historyArrayPreview');
+      let arrHtml = '';
+      state.riwayat_transaksi.forEach((item, idx) => {
+        const isPointer = state.loop_i === idx;
+        arrHtml += `
+          <div class="flex items-start gap-2.5 p-2 rounded-xl border text-xs transition ${isPointer ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-300' : 'bg-white border-slate-200'}">
+            <span class="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded ${isPointer ? 'bg-amber-500 text-slate-950' : 'bg-unipi-soft text-unipi-dark'} shrink-0">[${idx}]</span>
+            <span class="text-slate-700 font-medium break-words flex-1">${item}</span>
+            ${isPointer ? '<span class="text-[10px] font-mono font-bold text-gold-dark shrink-0">← i</span>' : ''}
+          </div>
+        `;
+      });
+      // Slot kosong berikutnya (pointer indeks)
+      arrHtml += `
+        <div class="flex items-center gap-2.5 p-2 rounded-xl border border-dashed border-slate-300 bg-slate-100/60 text-xs text-slate-400">
+          <span class="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">[${state.indeks}]</span>
+          <span class="italic">Slot kosong berikutnya (pointer indeks = ${state.indeks})</span>
+        </div>
+      `;
+      arrEl.innerHTML = arrHtml;
+    }
+
+    function renderPseudocode(fcTab, activeNodeId) {
+      const mod = PSEUDOCODE_MODULES[fcTab] || PSEUDOCODE_MODULES.main;
+      document.getElementById('pseudoModuleBadge').textContent = mod.title;
+      document.getElementById('pseudocodeContainer').innerHTML = mod.lines.map((line, idx) => {
+        const isActive = line.id === activeNodeId;
+        return `
+          <div class="flex items-start gap-3 px-2.5 py-1.5 rounded-lg transition ${isActive ? 'bg-amber-400/20 border-l-4 border-amber-400 text-amber-200 font-bold' : 'text-slate-300'}">
+            <span class="w-5 text-right text-slate-500 select-none shrink-0">${idx + 1}</span>
+            <span class="whitespace-pre-wrap">${line.text}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('logicLogList');
+      document.getElementById('logCountBadge').textContent = state.logs.length;
+
+      const filtered = activeLogFilter === 'ALL'
+        ? state.logs
+        : state.logs.filter(l => l.category === activeLogFilter);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<p class="text-slate-400 italic text-center py-8 font-sans">Belum ada jejak logika pada filter ini.</p>`;
+        return;
+      }
+
+      const toneClass = {
+        true: 'border-emerald-200 bg-emerald-50/70 text-emerald-900',
+        false: 'border-rose-200 bg-rose-50/70 text-rose-900',
+        process: 'border-teal-200 bg-teal-50/70 text-teal-900',
+        warn: 'border-amber-200 bg-amber-50/70 text-amber-900',
+        neutral: 'border-slate-200 bg-white text-slate-700'
+      };
+      const badgeClass = {
+        true: 'bg-emerald-600 text-white',
+        false: 'bg-rose-600 text-white',
+        process: 'bg-unipi-dark text-white',
+        warn: 'bg-amber-500 text-slate-950',
+        neutral: 'bg-slate-600 text-white'
+      };
+
+      list.innerHTML = filtered.map(l => `
+        <div class="p-2.5 rounded-xl border ${toneClass[l.tone] || toneClass.neutral}">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${badgeClass[l.tone] || badgeClass.neutral}">${l.badge}</span>
+            <span class="text-[10px] opacity-60">${l.timeStr}</span>
+          </div>
+          <div class="text-[11px] leading-relaxed">${l.message}</div>
+        </div>
+      `).join('');
+    }
+
+    // ---------------------------------------------------------
+    // 6. RENDER LAYAR ATM (STATE MACHINE)
+    // ---------------------------------------------------------
+    function renderFeedbackBanner() {
+      if (!state.feedback) return '';
+      const styles = {
+        error: 'bg-rose-500/20 border-rose-400/50 text-rose-200',
+        success: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200',
+        warn: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
+        info: 'bg-teal-500/20 border-teal-400/50 text-teal-100'
+      };
+      return `<div class="mb-2.5 px-3 py-2 rounded-xl border text-xs font-medium ${styles[state.feedback.type] || styles.info}">${state.feedback.text}</div>`;
+    }
+
+    function bindInputFocusTracking() {
+      lastFocusedInput = null;
+      const inputs = document.querySelectorAll('#atmScreenBody input[type="number"], #atmScreenBody input[type="text"]');
+      inputs.forEach(inp => {
+        inp.addEventListener('focus', () => {
+          lastFocusedInput = inp;
+          document.getElementById('screenInputHint').textContent = 'Keypad aktif → ' + (inp.dataset.label || 'Input');
+        });
+      });
+      if (inputs.length > 0) {
+        lastFocusedInput = inputs[0];
+      }
+    }
+
+    function renderScreen() {
+      const body = document.getElementById('atmScreenBody');
+      const title = document.getElementById('screenHeaderTitle');
+      const badge = document.getElementById('screenConnectorBadge');
+      const hint = document.getElementById('screenInputHint');
+      const fb = renderFeedbackBanner();
+
+      if (state.stage === 'INSERT_CARD') {
+        title.textContent = 'SELAMAT DATANG';
+        badge.textContent = 'START → KARTU';
+        hint.textContent = 'Klik tombol atau kartu di slot';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-3.5">
+            ${fb}
+            <div class="text-center space-y-1.5 my-1">
+              <div class="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-400/40 text-teal-300 mx-auto flex items-center justify-center">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                </svg>
+              </div>
+              <h2 class="text-lg font-extrabold tracking-tight text-white">Silakan Masukkan Kartu ATM</h2>
+              <p class="text-xs text-slate-300">Posisi <strong class="text-amber-300">chip berada di atas</strong></p>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-700/90 rounded-xl p-2.5 space-y-1.5">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Opsi Uji Sistem Baca Kartu:</p>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="cardCond" value="true" ${state.cardReadable ? 'checked' : ''} onchange="state.cardReadable = true;" class="accent-teal-400">
+                <span class="text-emerald-300">Kartu Normal (Terbaca = True)</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="radio" name="cardCond" value="false" ${!state.cardReadable ? 'checked' : ''} onchange="state.cardReadable = false;" class="accent-rose-400">
+                <span class="text-rose-300">Kartu Rusak / Terbalik (Terbaca = False)</span>
+              </label>
+            </div>
+
+            <button onclick="handleInsertCard()" type="button"
+              class="w-full py-3 rounded-xl bg-gradient-to-r from-unipi-dark to-unipi hover:from-unipi hover:to-teal-500 text-white font-bold text-sm shadow-lg transition cursor-pointer">
+              Masukkan Kartu ATM &rarr;
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'PIN_INPUT') {
+        title.textContent = 'VERIFIKASI PIN';
+        badge.textContent = 'INPUT input_pin';
+        hint.textContent = 'Ketik 6 digit di keypad / keyboard';
+        const sisa = 3 - state.percobaan_pin;
+        let boxesHtml = '';
+        for (let i = 0; i < 6; i++) {
+          const ch = state.pinInputBuffer[i];
+          const filled = ch !== undefined;
+          boxesHtml += `
+            <div class="h-11 rounded-xl border-2 flex items-center justify-center font-mono text-lg font-extrabold transition ${filled ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-600 bg-slate-950/80 text-slate-600'}">
+              ${filled ? (state.pinMasked ? '•' : ch) : ''}
+            </div>
+          `;
+        }
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-3">
+            ${fb}
+            <div class="text-center space-y-1">
+              <h2 class="text-base sm:text-lg font-extrabold text-white">Masukkan 6 Digit PIN Anda</h2>
+              <p class="text-[11px] text-slate-300">Sisa percobaan: <strong class="font-mono text-amber-300">${sisa}</strong> dari 3</p>
+            </div>
+
+            <div class="space-y-2">
+              <div class="grid grid-cols-6 gap-1.5">${boxesHtml}</div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <button onclick="togglePinMask()" type="button" class="text-teal-300 hover:underline cursor-pointer">
+                  ${state.pinMasked ? 'Tampilkan PIN' : 'Sembunyikan PIN'}
+                </button>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="quickFillPin('123456')" type="button" class="px-2 py-0.5 rounded bg-teal-500/20 hover:bg-teal-500/35 text-teal-200 border border-teal-400/30 text-[10px] font-semibold cursor-pointer">Isi Benar</button>
+                  <button onclick="quickFillPin('000000')" type="button" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 text-[10px] font-semibold cursor-pointer">Uji Salah</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="handleCancelCard()" type="button" class="py-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-xs font-bold cursor-pointer">Batalkan</button>
+              <button onclick="handleVerifyPin()" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Konfirmasi (Enter)</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'MAIN_MENU') {
+        title.textContent = 'MENU UTAMA';
+        badge.textContent = 'CONNECTOR A1';
+        hint.textContent = 'Pilih 1-6 atau uji cabang Else';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-2.5">
+            ${fb}
+            <div class="flex items-center justify-between text-xs border-b border-slate-700/80 pb-2">
+              <span class="text-slate-300">Pilih Transaksi:</span>
+              <span class="font-mono font-bold text-teal-300">${formatRp(state.saldo)}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="handleMenuChoice(1)" type="button" class="p-2.5 rounded-xl bg-atm-panel/90 hover:bg-unipi border border-teal-400/25 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-amber-400/15 text-amber-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">1</span>
+                <span class="text-xs font-bold text-white">Cek Saldo</span>
+              </button>
+              <button onclick="handleMenuChoice(2)" type="button" class="p-2.5 rounded-xl bg-atm-panel/90 hover:bg-unipi border border-teal-400/25 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-amber-400/15 text-amber-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">2</span>
+                <span class="text-xs font-bold text-white">Setor Tunai</span>
+              </button>
+              <button onclick="handleMenuChoice(3)" type="button" class="p-2.5 rounded-xl bg-atm-panel/90 hover:bg-unipi border border-teal-400/25 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-amber-400/15 text-amber-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">3</span>
+                <span class="text-xs font-bold text-white">Transfer</span>
+              </button>
+              <button onclick="handleMenuChoice(4)" type="button" class="p-2.5 rounded-xl bg-atm-panel/90 hover:bg-unipi border border-teal-400/25 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-amber-400/15 text-amber-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">4</span>
+                <span class="text-xs font-bold text-white">Tarik Tunai</span>
+              </button>
+              <button onclick="handleMenuChoice(5)" type="button" class="p-2.5 rounded-xl bg-atm-panel/90 hover:bg-unipi border border-teal-400/25 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-amber-400/15 text-amber-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">5</span>
+                <span class="text-xs font-bold text-white">Riwayat</span>
+              </button>
+              <button onclick="handleMenuChoice(6)" type="button" class="p-2.5 rounded-xl bg-rose-900/40 hover:bg-rose-700 border border-rose-500/40 text-left transition cursor-pointer flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg bg-rose-500/25 text-rose-200 font-mono font-bold text-xs flex items-center justify-center shrink-0">6</span>
+                <span class="text-xs font-bold text-white">Keluar</span>
+              </button>
+            </div>
+
+            <!-- Uji Cepat Cabang Else -->
+            <form onsubmit="handleManualMenuSubmit(event)" class="flex items-center gap-1.5 pt-1.5 border-t border-slate-700/80">
+              <button onclick="handleMenuChoice(9)" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/30 text-amber-200 text-[10px] font-bold cursor-pointer shrink-0">
+                Uji Menu 9 (Else)
+              </button>
+              <input id="manualMenuInput" data-label="Menu Bebas" type="number" placeholder="Angka lain..."
+                class="flex-1 min-w-0 bg-slate-950 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400">
+              <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">OK</button>
+            </form>
+          </div>
+        `;
+        bindInputFocusTracking();
+        return;
+      }
+
+      if (state.stage === 'CEK_SALDO') {
+        title.textContent = 'INFORMASI SALDO';
+        badge.textContent = 'CONNECTOR 1 → A1';
+        hint.textContent = 'Tekan Enter / tombol untuk kembali';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full text-center gap-4 py-2">
+            <div class="space-y-2 my-auto">
+              <p class="text-xs uppercase tracking-wider text-teal-300 font-semibold">Saldo Anda saat ini:</p>
+              <div class="text-3xl font-mono font-extrabold text-amber-300 bg-slate-950/75 border border-teal-500/30 rounded-2xl py-4 px-3">
+                ${formatRp(state.saldo)}
+              </div>
+              <p class="text-[11px] font-mono text-slate-400">"Saldo Anda saat ini: Rp${state.saldo}"</p>
+            </div>
+            <button onclick="returnToMenuA1()" type="button"
+              class="w-full py-3 rounded-xl bg-unipi hover:bg-teal-500 text-white font-bold text-sm cursor-pointer">
+              &larr; Kembali ke Menu Utama (A1)
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'SETOR_INPUT') {
+        title.textContent = 'SETOR TUNAI';
+        badge.textContent = 'CONNECTOR 2';
+        hint.textContent = 'Keypad aktif untuk isi Nominal / Lembar';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-2.5">
+            ${fb}
+            <p class="text-xs text-slate-300">Pecahan valid: <strong class="text-amber-300">50.000</strong> / <strong class="text-amber-300">100.000</strong></p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="document.getElementById('setorNominal').value = 50000" type="button" class="py-1.5 rounded-lg bg-slate-700 hover:bg-unipi text-xs font-mono font-bold cursor-pointer">Rp 50.000</button>
+              <button onclick="document.getElementById('setorNominal').value = 100000" type="button" class="py-1.5 rounded-lg bg-slate-700 hover:bg-unipi text-xs font-mono font-bold cursor-pointer">Rp 100.000</button>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <label class="text-[10px] text-slate-400 uppercase font-bold">Nominal (Rp)</label>
+                <input id="setorNominal" data-label="Nominal Setor" type="number" value="100000"
+                  class="w-full mt-0.5 bg-slate-950 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-teal-400">
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-400 uppercase font-bold">Jumlah Lembar</label>
+                <input id="setorLembar" data-label="Jumlah Lembar" type="number" value="2"
+                  class="w-full mt-0.5 bg-slate-950 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-teal-400">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="returnToMenuA1()" type="button" class="py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold cursor-pointer">Batal (A1)</button>
+              <button onclick="handleSetorValidate()" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Lanjutkan</button>
+            </div>
+          </div>
+        `;
+        bindInputFocusTracking();
+        return;
+      }
+
+      if (state.stage === 'SETOR_CONFIRM') {
+        title.textContent = 'KONFIRMASI SETOR TUNAI';
+        badge.textContent = 'REK SENDIRI?';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-4">
+            <div class="bg-slate-950/75 border border-teal-500/30 rounded-2xl p-4 text-center space-y-1.5">
+              <p class="text-[11px] text-teal-300 uppercase font-bold">Total Setoran:</p>
+              <p class="font-mono text-sm text-white">${state.jumlah_lembar} &times; ${formatRp(state.nominal)}</p>
+              <p class="font-mono text-2xl font-extrabold text-amber-300">${formatRp(state.total_setor)}</p>
+            </div>
+            <p class="text-center text-xs font-semibold text-white">Setor ke rekening sendiri?</p>
+            <div class="space-y-2">
+              <button onclick="handleSetorOwnAccount()" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">
+                Ya, Rekening Sendiri (True)
+              </button>
+              <button onclick="handleSetorOtherPrompt()" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer">
+                Tidak, Rekening Lain (False)
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'SETOR_REK_LAIN') {
+        title.textContent = 'SETOR KE REKENING LAIN';
+        badge.textContent = 'INPUT rek_tujuan';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-4">
+            ${fb}
+            <div class="bg-amber-500/15 border border-amber-400/40 rounded-xl p-2.5 text-[11px] text-amber-200">
+              Sesuai flowchart: <strong>Saldo sendiri TIDAK diubah</strong>.
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-bold">Nomor Rekening Tujuan</label>
+              <input id="setorRekTujuan" data-label="Rek. Tujuan" type="text" placeholder="Contoh: 1234567890"
+                class="w-full mt-1 bg-slate-950 border border-slate-600 rounded-xl px-3 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-teal-400">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="returnToMenuA1()" type="button" class="py-2.5 rounded-xl bg-slate-700 text-xs font-bold cursor-pointer">Batal</button>
+              <button onclick="handleSetorOtherSubmit()" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Proses Setor</button>
+            </div>
+          </div>
+        `;
+        bindInputFocusTracking();
+        return;
+      }
+
+      if (state.stage === 'TRANSFER_TYPE') {
+        title.textContent = 'JENIS TRANSFER';
+        badge.textContent = 'CONNECTOR 3';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-3">
+            <p class="text-xs text-slate-300">Pilih jenis transfer sesuai flowchart:</p>
+            <div class="space-y-2.5">
+              <button onclick="handleTransferType(1)" type="button" class="w-full p-3.5 rounded-2xl bg-atm-panel hover:bg-unipi border border-teal-500/40 text-left transition cursor-pointer">
+                <div class="flex justify-between items-center">
+                  <span class="text-sm font-bold text-white">1: Sesama Bank</span>
+                  <span class="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full">Admin Rp 0</span>
+                </div>
+                <p class="text-[11px] text-slate-300 mt-1">jenis_transfer == 2 → False</p>
+              </button>
+              <button onclick="handleTransferType(2)" type="button" class="w-full p-3.5 rounded-2xl bg-atm-panel hover:bg-unipi border border-amber-500/40 text-left transition cursor-pointer">
+                <div class="flex justify-between items-center">
+                  <span class="text-sm font-bold text-white">2: Antar Bank</span>
+                  <span class="text-[10px] font-mono bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">Admin Rp 6.500</span>
+                </div>
+                <p class="text-[11px] text-slate-300 mt-1">jenis_transfer == 2 → True (input kode_bank)</p>
+              </button>
+            </div>
+            <button onclick="returnToMenuA1()" type="button" class="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold cursor-pointer">Kembali ke Menu Utama (A1)</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'TRANSFER_FORM') {
+        title.textContent = state.label_transfer.toUpperCase();
+        badge.textContent = 'INPUT TRANSFER';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-2">
+            ${fb}
+            ${state.jenis_transfer === 2 ? `
+              <div>
+                <label class="text-[10px] text-slate-400 uppercase font-bold">Kode Bank Tujuan</label>
+                <div class="flex flex-wrap gap-1 my-1">
+                  <button onclick="document.getElementById('tfKodeBank').value='002'" type="button" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-unipi text-[10px] font-mono cursor-pointer">002 BRI</button>
+                  <button onclick="document.getElementById('tfKodeBank').value='008'" type="button" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-unipi text-[10px] font-mono cursor-pointer">008 Mandiri</button>
+                  <button onclick="document.getElementById('tfKodeBank').value='009'" type="button" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-unipi text-[10px] font-mono cursor-pointer">009 BNI</button>
+                  <button onclick="document.getElementById('tfKodeBank').value='014'" type="button" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-unipi text-[10px] font-mono cursor-pointer">014 BCA</button>
+                </div>
+                <input id="tfKodeBank" data-label="Kode Bank" type="text" value="${state.kode_bank || '014'}"
+                  class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono text-white">
+              </div>
+            ` : ''}
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-bold">Rekening Tujuan</label>
+              <input id="tfRek" data-label="Rek. Tujuan" type="text" placeholder="Contoh: 8899001122"
+                class="w-full mt-0.5 bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono text-white">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-bold">Nominal Transfer (Admin: ${formatRp(state.admin)})</label>
+              <input id="tfNominal" data-label="Nominal Transfer" type="number" placeholder="Contoh: 200000"
+                class="w-full mt-0.5 bg-slate-950 border border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono text-white">
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="returnToMenuA1()" type="button" class="py-2 rounded-xl bg-slate-700 text-xs font-bold cursor-pointer">Batal</button>
+              <button onclick="handleTransferSubmit()" type="button" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Kirim</button>
+            </div>
+          </div>
+        `;
+        bindInputFocusTracking();
+        return;
+      }
+
+      if (state.stage === 'TARIK_MENU') {
+        title.textContent = 'TARIK TUNAI';
+        badge.textContent = 'CONNECTOR 4';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-3">
+            ${fb}
+            <p class="text-xs text-slate-300">Pilih Nominal Cepat (True):</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="handleTarikQuick(100000)" type="button" class="py-3 rounded-xl bg-atm-panel hover:bg-unipi border border-teal-500/30 font-mono font-bold text-sm cursor-pointer">100.000</button>
+              <button onclick="handleTarikQuick(200000)" type="button" class="py-3 rounded-xl bg-atm-panel hover:bg-unipi border border-teal-500/30 font-mono font-bold text-sm cursor-pointer">200.000</button>
+              <button onclick="handleTarikQuick(500000)" type="button" class="py-3 rounded-xl bg-atm-panel hover:bg-unipi border border-teal-500/30 font-mono font-bold text-sm cursor-pointer">500.000</button>
+              <button onclick="handleTarikQuick(1000000)" type="button" class="py-3 rounded-xl bg-atm-panel hover:bg-unipi border border-teal-500/30 font-mono font-bold text-sm cursor-pointer">1.000.000</button>
+            </div>
+            <button onclick="handleTarikManualOpen()" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">
+              Nominal Lain / Manual (False)
+            </button>
+            <button onclick="returnToMenuA1()" type="button" class="w-full py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold cursor-pointer">Kembali ke Menu Utama (A1)</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'TARIK_MANUAL') {
+        title.textContent = 'TARIK TUNAI MANUAL';
+        badge.textContent = 'CEK MOD PECAHAN';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-3">
+            ${fb}
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-bold">Pilih Pecahan</label>
+              <select id="tarikPecahan" class="w-full mt-1 bg-slate-950 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono text-white">
+                <option value="50000">Rp 50.000</option>
+                <option value="100000">Rp 100.000</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-bold">Jumlah Tarik (Rp)</label>
+              <input id="tarikJumlah" data-label="Jumlah Tarik" type="number" placeholder="Contoh: 150000"
+                class="w-full mt-1 bg-slate-950 border border-slate-600 rounded-xl px-3 py-2 text-sm font-mono text-white">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="returnToMenuA1()" type="button" class="py-2.5 rounded-xl bg-slate-700 text-xs font-bold cursor-pointer">Batal</button>
+              <button onclick="handleTarikManualSubmit()" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Tarik Uang</button>
+            </div>
+          </div>
+        `;
+        bindInputFocusTracking();
+        return;
+      }
+
+      if (state.stage === 'TARIK_SHOW_SALDO') {
+        title.textContent = 'TAMPILKAN SISA SALDO?';
+        badge.textContent = 'KEPUTUSAN';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-4 py-2 text-center">
+            <div class="space-y-1 my-auto">
+              <p class="text-xs text-emerald-300 font-bold">Tarik Tunai Diproses!</p>
+              <p class="text-xl font-mono font-extrabold text-white">${formatRp(state.jumlah_tarik)}</p>
+              <p class="text-xs text-slate-300 pt-2">Apakah Anda ingin menampilkan sisa saldo di layar?</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="handleTarikFinish(true)" type="button" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer">Ya (True)</button>
+              <button onclick="handleTarikFinish(false)" type="button" class="py-2.5 rounded-xl bg-slate-600 hover:bg-slate-500 text-xs font-bold cursor-pointer">Tidak (False)</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'RIWAYAT') {
+        title.textContent = 'RIWAYAT TRANSAKSI';
+        badge.textContent = 'CONNECTOR 5 (LOOP)';
+        let contentHtml = '';
+        if (state.indeks === 0) {
+          contentHtml = `
+            <div class="bg-slate-950/70 border border-slate-700 rounded-2xl p-6 text-center text-slate-300 text-xs my-auto">
+              "Belum ada riwayat transaksi"
+            </div>
+          `;
+        } else {
+          contentHtml = `
+            <div class="space-y-1.5 max-h-[165px] overflow-y-auto pr-1">
+              ${state.riwayat_transaksi.map((item, idx) => `
+                <div class="flex items-start gap-2 p-2 rounded-lg border text-[11px] transition ${state.loop_i === idx ? 'bg-amber-500/20 border-amber-400 text-amber-100' : 'bg-slate-950/70 border-slate-700/80 text-slate-200'}">
+                  <span class="font-mono font-bold text-amber-300 shrink-0">${idx + 1}.</span>
+                  <span>${item}</span>
+                </div>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="runHistoryLoopAuto()" type="button"
+                class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer">
+                ▶ Putar Otomatis
+              </button>
+              <button onclick="stepHistoryLoop()" type="button"
+                class="py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-[11px] cursor-pointer">
+                ⏭ Langkah (i++)
+              </button>
+            </div>
+          `;
+        }
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full gap-2.5">
+            ${contentHtml}
+            <button onclick="returnToMenuA1()" type="button"
+              class="w-full py-2.5 rounded-xl bg-unipi hover:bg-teal-500 text-white font-bold text-xs cursor-pointer">
+              &larr; Kembali ke Menu Utama (A1)
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.stage === 'END_ERROR' || state.stage === 'END_HELD' || state.stage === 'END_EXIT') {
+        const isHeld = state.stage === 'END_HELD';
+        const isExit = state.stage === 'END_EXIT';
+        title.textContent = isExit ? 'TERIMA KASIH' : 'TRANSAKSI DIBATALKAN';
+        badge.textContent = 'END';
+        body.innerHTML = `
+          <div class="flex flex-col justify-between h-full text-center gap-4 py-3">
+            ${fb}
+            <div class="my-auto space-y-2">
+              <div class="text-4xl">${isExit ? '👋' : (isHeld ? '🔒' : '⚠️')}</div>
+              <h2 class="text-lg font-extrabold text-white">
+                ${isExit ? 'Terima Kasih!' : (isHeld ? 'Kartu Ditahan' : 'Kartu Tidak Terbaca')}
+              </h2>
+              <p class="text-xs text-slate-300">
+                ${isExit ? 'Silakan ambil kartu ATM Anda.' : (isHeld ? 'PIN salah 3 kali. Transaksi dibatalkan.' : 'Kartu ATM dikeluarkan dari slot.')}
+              </p>
+            </div>
+            <button onclick="resetSimulation()" type="button"
+              class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer">
+              ${isExit ? 'Masukkan Kartu Lagi / Reset' : 'Reset Simulasi'}
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 7. HANDLER ALUR ALGORITMA (100% PERSIS FLOWCHART)
+    // ---------------------------------------------------------
+    function handleInsertCard() {
+      playTone(900, 0.08);
+      if (!state.cardReadable) {
+        markMission('card_false');
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', 'Sistem Baca Kartu? → False (Kartu rusak/terbalik)', 'false');
+        addLog('OUTPUT', 'OUTPUT', '"Kartu tidak terbaca" → Keluarkan Kartu ATM → End', 'warn');
+        updateNarrator('END', 'Kartu Ditolak', 'Mengecek syarat <strong>Sistem Baca Kartu?</strong> → Hasil: <strong class="text-rose-600">SALAH (False)</strong>. Kartu dikeluarkan dan program berakhir.', 'error');
+        setCardVisual('out');
+        state.feedback = { type: 'error', text: 'Output: "Kartu tidak terbaca"' };
+        state.stage = 'END_ERROR';
+        setFlowNode('main', 'card_err');
+        showToast('Kartu tidak terbaca!', 'error');
+      } else {
+        addLog('KEPUTUSAN', 'TRUE', 'Sistem Baca Kartu? → True', 'true');
+        addLog('PROSES', 'PROSES', 'Kartu masuk (chip di atas). Lanjut ke input_pin.', 'process');
+        updateNarrator('INPUT PIN', 'Verifikasi PIN', 'Mengecek syarat <strong>Sistem Baca Kartu?</strong> → Hasil: <strong class="text-emerald-600">BENAR (True)</strong>. Kartu masuk ke mesin, silakan ketik 6 digit PIN.', 'info');
+        setCardVisual('in');
+        state.feedback = null;
+        state.stage = 'PIN_INPUT';
+        state.pinInputBuffer = '';
+        setFlowNode('main', 'input_pin');
+      }
+      renderScreen();
+    }
+
+    function togglePinMask() {
+      state.pinMasked = !state.pinMasked;
+      renderScreen();
+    }
+
+    function quickFillPin(val) {
+      playTone(820, 0.05);
+      state.pinInputBuffer = val;
+      renderScreen();
+    }
+
+    function handleVerifyPin() {
+      const inp = state.pinInputBuffer;
+      if (inp.length === 0) {
+        showToast('Masukkan PIN terlebih dahulu!', 'warn');
+        return;
+      }
+      if (inp === state.pin_benar) {
+        playSuccessChime();
+        addLog('KEPUTUSAN', 'TRUE', `input_pin ("${inp}") == pin_benar → True`, 'true');
+        addLog('PROSES', 'PROSES', 'Masuk ke Connector A1 (Menu Utama Berulang).', 'process');
+        updateNarrator('A1', 'Menu Utama', 'Mengecek syarat <strong>input_pin == pin_benar</strong> → Hasil: <strong class="text-emerald-600">BENAR (True)</strong>. Masuk ke <strong>Connector A1</strong> (Menu Berulang).', 'success');
+        state.feedback = { type: 'success', text: 'PIN benar! Selamat datang.' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('main', 'menu_out');
+      } else {
+        playErrorBuzz();
+        state.percobaan_pin += 1;
+        flashVar('percobaan_pin');
+        addLog('KEPUTUSAN', 'FALSE', `input_pin ("${inp}") == pin_benar → False`, 'false');
+        addLog('PROSES', 'PROSES', `percobaan_pin = ${state.percobaan_pin - 1} + 1 = ${state.percobaan_pin}`, 'warn');
+
+        if (state.percobaan_pin < 3) {
+          markMission('pin_wrong');
+          addLog('KEPUTUSAN', 'TRUE', `percobaan_pin (${state.percobaan_pin}) < 3 → True (coba lagi)`, 'true');
+          updateNarrator('ULANG PIN', 'PIN Salah', `PIN salah! <strong>percobaan_pin</strong> bertambah menjadi <strong>${state.percobaan_pin}</strong>. Karena masih <strong>&lt; 3 (True)</strong>, program meminta input PIN lagi.`, 'warn');
+          state.feedback = { type: 'error', text: `PIN salah, coba lagi (sisa ${3 - state.percobaan_pin} percobaan)` };
+          state.pinInputBuffer = '';
+          setFlowNode('main', 'pin_retry');
+        } else {
+          markMission('pin_held');
+          addLog('KEPUTUSAN', 'FALSE', `percobaan_pin (${state.percobaan_pin}) < 3 → False`, 'false');
+          addLog('OUTPUT', 'OUTPUT', '"Kartu ditahan, transaksi dibatalkan" → End', 'false');
+          updateNarrator('END', 'Kartu Ditahan', 'Syarat <strong>percobaan_pin (3) &lt; 3</strong> bernilai <strong class="text-rose-600">SALAH (False)</strong>! Kartu dikunci di dalam mesin dan program berakhir.', 'error');
+          setCardVisual('held');
+          state.feedback = { type: 'error', text: 'Output: "Kartu ditahan, transaksi dibatalkan"' };
+          state.stage = 'END_HELD';
+          setFlowNode('main', 'pin_held');
+          showToast('Kartu ditahan! Batas 3x tercapai.', 'error');
+        }
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleCancelCard() {
+      playTone(400, 0.1);
+      addLog('OUTPUT', 'OUTPUT', 'Transaksi dibatalkan pengguna → Keluarkan Kartu ATM → End', 'warn');
+      updateNarrator('END', 'Dibatalkan', 'Pengguna membatalkan transaksi. Kartu ATM dikeluarkan dari slot.', 'warn');
+      setCardVisual('out');
+      state.stage = 'END_EXIT';
+      state.feedback = { type: 'info', text: 'Transaksi dibatalkan.' };
+      setFlowNode('main', 'exit_node');
+      renderScreen();
+    }
+
+    function handleMenuChoice(val) {
+      playTone(880, 0.06);
+      state.pilihan_menu = Number(val);
+      flashVar('pilihan_menu');
+      state.feedback = null;
+
+      if (val === 1) {
+        markMission('cek_saldo');
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 1 → Cek Saldo', 'process');
+        updateNarrator('CONNECTOR 1', 'Cek Saldo', `Masuk ke <strong>Connector 1</strong>. Menampilkan isi variabel <strong>saldo</strong> saat ini (${formatRp(state.saldo)}), lalu siap kembali ke A1.`, 'info');
+        state.stage = 'CEK_SALDO';
+        setFlowNode('saldo', 's_out');
+      } else if (val === 2) {
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 2 → Setor Tunai', 'process');
+        updateNarrator('CONNECTOR 2', 'Setor Tunai', 'Masuk ke <strong>Connector 2 (Setor Tunai)</strong>. Masukkan pecahan (50.000/100.000) dan jumlah lembar.', 'info');
+        state.stage = 'SETOR_INPUT';
+        setFlowNode('setor', 'st_in');
+      } else if (val === 3) {
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 3 → Transfer', 'process');
+        updateNarrator('CONNECTOR 3', 'Transfer', 'Masuk ke <strong>Connector 3 (Transfer)</strong>. Pilih Sesama Bank (admin Rp 0) atau Antar Bank (admin Rp 6.500).', 'info');
+        state.stage = 'TRANSFER_TYPE';
+        setFlowNode('transfer', 'tf_type');
+      } else if (val === 4) {
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 4 → Tarik Tunai', 'process');
+        updateNarrator('CONNECTOR 4', 'Tarik Tunai', 'Masuk ke <strong>Connector 4 (Tarik Tunai)</strong>. Pilih nominal cepat (True) atau input manual (False).', 'info');
+        state.stage = 'TARIK_MENU';
+        setFlowNode('tarik', 'tk_list');
+      } else if (val === 5) {
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 5 → Riwayat Transaksi', 'process');
+        state.stage = 'RIWAYAT';
+        state.loop_i = null;
+        if (state.indeks === 0) {
+          addLog('KEPUTUSAN', 'TRUE', 'indeks == 0 → True → "Belum ada riwayat transaksi"', 'warn');
+          updateNarrator('CONNECTOR 5', 'Riwayat Kosong', 'Mengecek syarat <strong>indeks == 0</strong> → Hasil: <strong>BENAR (True)</strong>. Belum ada transaksi tersimpan di array.', 'warn');
+          setFlowNode('riwayat', 'rw_empty');
+        } else {
+          markMission('riwayat_loop');
+          addLog('KEPUTUSAN', 'FALSE', `indeks (${state.indeks}) == 0 → False → Siap loop i = 0..${state.indeks - 1}`, 'true');
+          updateNarrator('CONNECTOR 5', 'Loop Riwayat', `Syarat <strong>indeks == 0</strong> bernilai <strong>False</strong> (ada ${state.indeks} data). Klik <em>Putar Otomatis</em> atau <em>Langkah (i++)</em> untuk melihat loop array!`, 'info');
+          setFlowNode('riwayat', 'rw_loop');
+        }
+      } else if (val === 6) {
+        markMission('menu_else_exit');
+        addLog('KEPUTUSAN', 'PROSES', 'pilihan_menu == 6 → Keluar', 'process');
+        addLog('OUTPUT', 'OUTPUT', '"Terima kasih" & Keluarkan Kartu ATM → End', 'neutral');
+        updateNarrator('END', 'Selesai', 'Nasabah memilih <strong>6 (Keluar)</strong>. Perulangan menu A1 dihentikan, kartu dikeluarkan, program selesai.', 'success');
+        setCardVisual('out');
+        state.stage = 'END_EXIT';
+        setFlowNode('main', 'exit_node');
+      } else {
+        markMission('menu_else_exit');
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `pilihan_menu (${val}) → Cabang Else → "Pilihan tidak valid"`, 'false');
+        updateNarrator('A1 (ELSE)', 'Pilihan Tidak Valid', `Input <strong>${val}</strong> tidak cocok dengan 1–6 → masuk cabang <strong>Else</strong>, menampilkan "Pilihan tidak valid", lalu berulang kembali ke <strong>A1</strong>.`, 'warn');
+        state.feedback = { type: 'error', text: `Output: "Pilihan tidak valid" (input: ${val})` };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('main', 'menu_else');
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleManualMenuSubmit(e) {
+      e.preventDefault();
+      const raw = document.getElementById('manualMenuInput').value.trim();
+      if (raw === '') return;
+      handleMenuChoice(parseInt(raw, 10));
+    }
+
+    function returnToMenuA1() {
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      state.loop_i = null;
+      state.feedback = null;
+      state.stage = 'MAIN_MENU';
+      updateNarrator('A1', 'Menu Utama', 'Kembali ke <strong>Connector A1 (Menu Berulang)</strong>. Anda dapat melakukan transaksi lain tanpa memasukkan kartu ulang.', 'info');
+      setFlowNode('main', 'menu_out');
+      renderVariables();
+      renderScreen();
+    }
+
+    // --- SETOR TUNAI ---
+    function handleSetorValidate() {
+      const nom = Number(document.getElementById('setorNominal').value);
+      const lbr = Number(document.getElementById('setorLembar').value);
+      state.nominal = nom;
+      state.jumlah_lembar = lbr;
+      flashVar('nominal');
+      flashVar('jumlah_lembar');
+
+      const valid = (nom === 50000 || nom === 100000) && lbr > 0 && Number.isInteger(lbr);
+      if (!valid) {
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `(nominal=${nom} == 50000/100000) AND (lembar=${lbr} > 0) → False`, 'false');
+        updateNarrator('A1', 'Setor Ditolak', `Validasi pecahan/lembar bernilai <strong class="text-rose-600">SALAH (False)</strong>. Pecahan wajib 50.000/100.000 dan lembar &gt; 0. Kembali ke A1.`, 'error');
+        state.feedback = { type: 'error', text: 'Output: "Pecahan wajib 50.000/100.000 & lembar > 0"' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('setor', 'st_err');
+        showToast('Nominal atau jumlah lembar tidak valid', 'error');
+      } else {
+        playTone(920, 0.07);
+        state.total_setor = nom * lbr;
+        flashVar('total_setor');
+        addLog('KEPUTUSAN', 'TRUE', `(nominal=${nom} == 50000/100000) AND (lembar=${lbr} > 0) → True`, 'true');
+        addLog('PROSES', 'PROSES', `total_setor = ${lbr} × ${nom} = ${state.total_setor}`, 'process');
+        updateNarrator('SETOR', 'Konfirmasi Setor', `Validasi <strong>BENAR (True)</strong>! Menghitung <strong>total_setor = ${formatRp(state.total_setor)}</strong>. Pilih apakah setor ke rekening sendiri atau rekening lain.`, 'info');
+        state.feedback = null;
+        state.stage = 'SETOR_CONFIRM';
+        setFlowNode('setor', 'st_own');
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleSetorOwnAccount() {
+      markMission('setor_own');
+      playSuccessChime();
+      const oldSaldo = state.saldo;
+      state.saldo += state.total_setor;
+      state.lastSaldoDelta = state.total_setor;
+      flashVar('saldo');
+      addLog('KEPUTUSAN', 'TRUE', 'Setor ke rekening sendiri? → True', 'true');
+      addLog('PROSES', 'PROSES', `saldo = ${oldSaldo} + ${state.total_setor} = ${state.saldo}`, 'process');
+
+      if (state.indeks < state.MAX_RIWAYAT) {
+        state.riwayat_transaksi[state.indeks] = `Setor Tunai (Rek Sendiri): +${formatRp(state.total_setor)}`;
+        state.indeks++;
+        flashVar('indeks');
+      }
+      saveReceipt('Resi Setor Tunai (Rek Sendiri)', [
+        { label: 'Pecahan', value: `${state.jumlah_lembar} × ${formatRp(state.nominal)}` },
+        { label: 'Total Setor', value: formatRp(state.total_setor) }
+      ]);
+      updateNarrator('A1', 'Setor Berhasil', `Setor ke rekening sendiri (<strong class="text-emerald-600">True</strong>). Saldo bertambah <strong>+${formatRp(state.total_setor)}</strong> menjadi <strong>${formatRp(state.saldo)}</strong> dan dicatat ke array!`, 'success');
+      state.feedback = { type: 'success', text: `Resi Setor Berhasil (Saldo: ${formatRp(state.saldo)})` };
+      state.stage = 'MAIN_MENU';
+      setFlowNode('setor', 'st_done');
+      showToast('Setor tunai berhasil!', 'success');
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleSetorOtherPrompt() {
+      addLog('KEPUTUSAN', 'FALSE', 'Setor ke rekening sendiri? → False (Rekening Lain)', 'warn');
+      updateNarrator('SETOR LAIN', 'Input Rekening Lain', 'Cabang <strong>False</strong>: Setor ke rekening orang lain. Saldo sendiri tidak akan berubah.', 'warn');
+      state.feedback = null;
+      state.stage = 'SETOR_REK_LAIN';
+      setFlowNode('setor', 'st_other');
+      renderScreen();
+    }
+
+    function handleSetorOtherSubmit() {
+      const rek = document.getElementById('setorRekTujuan').value.trim();
+      if (!rek) {
+        showToast('Masukkan nomor rekening tujuan!', 'warn');
+        return;
+      }
+      markMission('setor_other');
+      playSuccessChime();
+      state.rek_tujuan = rek;
+      state.lastSaldoDelta = null;
+      if (state.indeks < state.MAX_RIWAYAT) {
+        state.riwayat_transaksi[state.indeks] = `Setor ke Rek ${rek}: ${formatRp(state.total_setor)}`;
+        state.indeks++;
+        flashVar('indeks');
+      }
+      addLog('PROSES', 'PROSES', `Setor ke Rek ${rek} (saldo sendiri tetap ${state.saldo})`, 'process');
+      saveReceipt('Resi Setor Tunai (Rek Lain)', [
+        { label: 'Rek. Tujuan', value: rek },
+        { label: 'Total Setor', value: formatRp(state.total_setor) },
+        { label: 'Keterangan', value: 'Saldo sendiri tidak berubah' }
+      ]);
+      updateNarrator('A1', 'Setor Rek Lain Berhasil', `Setor ke rekening <strong>${rek}</strong> berhasil. Sesuai flowchart, <strong>saldo sendiri tetap ${formatRp(state.saldo)}</strong>.`, 'success');
+      state.feedback = { type: 'success', text: `Resi Setor ke Rek ${rek} Berhasil` };
+      state.stage = 'MAIN_MENU';
+      setFlowNode('setor', 'st_done');
+      showToast('Setor ke rekening lain berhasil!', 'success');
+      renderVariables();
+      renderScreen();
+    }
+
+    // --- TRANSFER ---
+    function handleTransferType(type) {
+      playTone(880, 0.06);
+      state.jenis_transfer = type;
+      flashVar('jenis_transfer');
+      if (type === 1) {
+        state.admin = 0;
+        state.kode_bank = '';
+        state.label_transfer = 'Transfer Sesama Bank';
+        addLog('KEPUTUSAN', 'FALSE', 'jenis_transfer == 2 → False (Sesama Bank, admin = 0)', 'false');
+        updateNarrator('TRANSFER', 'Sesama Bank', 'Syarat <strong>jenis_transfer == 2</strong> bernilai <strong>False</strong> → biaya <strong>admin = Rp 0</strong>.', 'info');
+      } else {
+        state.admin = 6500;
+        state.label_transfer = 'Transfer Antar Bank';
+        addLog('KEPUTUSAN', 'TRUE', 'jenis_transfer == 2 → True (Antar Bank, admin = 6500)', 'true');
+        updateNarrator('TRANSFER', 'Antar Bank', 'Syarat <strong>jenis_transfer == 2</strong> bernilai <strong>True</strong> → biaya <strong>admin = Rp 6.500</strong> dan input <strong>kode_bank</strong>.', 'info');
+      }
+      flashVar('admin');
+      state.feedback = null;
+      state.stage = 'TRANSFER_FORM';
+      setFlowNode('transfer', 'tf_in');
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleTransferSubmit() {
+      const rek = document.getElementById('tfRek').value.trim();
+      const nom = Number(document.getElementById('tfNominal').value);
+      if (state.jenis_transfer === 2) {
+        state.kode_bank = document.getElementById('tfKodeBank').value.trim() || '014';
+        flashVar('kode_bank');
+      }
+      if (!rek) {
+        showToast('Masukkan rekening tujuan!', 'warn');
+        return;
+      }
+      state.rek_tujuan = rek;
+      if (!(nom > 0)) {
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `nominal_transfer (${nom}) > 0 → False`, 'false');
+        updateNarrator('A1', 'Nominal Tidak Valid', 'Syarat <strong>nominal_transfer &gt; 0</strong> bernilai <strong class="text-rose-600">False</strong>. Kembali ke Menu Utama (A1).', 'error');
+        state.feedback = { type: 'error', text: 'Output: "Nominal transfer harus lebih dari 0"' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('transfer', 'tf_err1');
+        renderScreen();
+        return;
+      }
+      const total = nom + state.admin;
+      state.total_transfer = total;
+      flashVar('total_transfer');
+      addLog('PROSES', 'PROSES', `total_transfer = ${nom} + ${state.admin} = ${total}`, 'process');
+
+      if (state.saldo < total) {
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `saldo (${state.saldo}) >= total_transfer (${total}) → False`, 'false');
+        updateNarrator('A1', 'Saldo Kurang', `Mengecek syarat <strong>saldo (${formatRp(state.saldo)}) &gt;= total_transfer (${formatRp(total)})</strong> → Hasil: <strong class="text-rose-600">SALAH (False)</strong>. Kembali ke A1.`, 'error');
+        state.feedback = { type: 'error', text: 'Output: "Saldo Tidak Mencukupi"' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('transfer', 'tf_err2');
+        showToast('Saldo tidak mencukupi!', 'error');
+      } else {
+        markMission(state.jenis_transfer === 1 ? 'tf_same' : 'tf_inter');
+        playSuccessChime();
+        const oldSaldo = state.saldo;
+        state.saldo -= total;
+        state.lastSaldoDelta = -total;
+        flashVar('saldo');
+        addLog('KEPUTUSAN', 'TRUE', `saldo (${oldSaldo}) >= total_transfer (${total}) → True`, 'true');
+        addLog('PROSES', 'PROSES', `saldo = ${oldSaldo} - ${total} = ${state.saldo}`, 'process');
+        if (state.indeks < state.MAX_RIWAYAT) {
+          state.riwayat_transaksi[state.indeks] = `${state.label_transfer} (${rek}): -${formatRp(total)}`;
+          state.indeks++;
+          flashVar('indeks');
+        }
+        saveReceipt(state.label_transfer, [
+          ...(state.jenis_transfer === 2 ? [{ label: 'Kode Bank', value: state.kode_bank }] : []),
+          { label: 'Rek. Tujuan', value: rek },
+          { label: 'Nominal', value: formatRp(nom) },
+          { label: 'Biaya Admin', value: formatRp(state.admin) },
+          { label: 'Total Transfer', value: formatRp(total) }
+        ]);
+        updateNarrator('A1', 'Transfer Berhasil', `Mengecek syarat <strong>saldo (${formatRp(oldSaldo)}) &gt;= total_transfer (${formatRp(total)})</strong> → Hasil: <strong class="text-emerald-600">BENAR (True)</strong>. Saldo berkurang dan transaksi dicatat ke array!`, 'success');
+        state.feedback = { type: 'success', text: `Struk Transfer Berhasil — Total: ${formatRp(total)}, Saldo: ${formatRp(state.saldo)}` };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('transfer', 'tf_done');
+        showToast('Transfer berhasil!', 'success');
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    // --- TARIK TUNAI ---
+    function handleTarikQuick(amount) {
+      playTone(880, 0.06);
+      markMission('tarik_quick');
+      state.pecahan = null;
+      state.jumlah_tarik = amount;
+      flashVar('jumlah_tarik');
+      addLog('KEPUTUSAN', 'TRUE', `Pilih nominal dari daftar? → True (${formatRp(amount)})`, 'true');
+      checkTarikSaldo();
+    }
+
+    function handleTarikManualOpen() {
+      playTone(820, 0.06);
+      addLog('KEPUTUSAN', 'FALSE', 'Pilih nominal dari daftar? → False (Manual)', 'false');
+      updateNarrator('TARIK MANUAL', 'Input Manual', 'Cabang <strong>False</strong>: Pilih pecahan (50k/100k) dan ketik jumlah tarik untuk diuji dengan operator <strong>mod</strong>.', 'info');
+      state.feedback = null;
+      state.stage = 'TARIK_MANUAL';
+      setFlowNode('tarik', 'tk_mod');
+      renderScreen();
+    }
+
+    function handleTarikManualSubmit() {
+      const pec = Number(document.getElementById('tarikPecahan').value);
+      const jml = Number(document.getElementById('tarikJumlah').value);
+      state.pecahan = pec;
+      state.jumlah_tarik = jml;
+      flashVar('pecahan');
+      flashVar('jumlah_tarik');
+      if (jml > 0 && jml % pec === 0) {
+        markMission('tarik_manual');
+        addLog('KEPUTUSAN', 'TRUE', `(${jml} > 0) AND (${jml} mod ${pec} == 0) → True`, 'true');
+        checkTarikSaldo();
+      } else {
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `(${jml} > 0) AND (${jml} mod ${pec} == 0) → False`, 'false');
+        updateNarrator('A1', 'Kelipatan Salah', `Syarat <strong>(${jml} &gt; 0) DAN (${jml} mod ${pec} == 0)</strong> bernilai <strong class="text-rose-600">False</strong>. Kembali ke A1.`, 'error');
+        state.feedback = { type: 'error', text: 'Output: "Nominal wajib > 0 & kelipatan pecahan"' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('tarik', 'tk_mod');
+        renderVariables();
+        renderScreen();
+      }
+    }
+
+    function checkTarikSaldo() {
+      const jml = state.jumlah_tarik;
+      if (state.saldo < jml) {
+        playErrorBuzz();
+        addLog('KEPUTUSAN', 'FALSE', `saldo (${state.saldo}) >= jumlah_tarik (${jml}) → False`, 'false');
+        updateNarrator('A1', 'Saldo Kurang', `Syarat <strong>saldo (${formatRp(state.saldo)}) &gt;= jumlah_tarik (${formatRp(jml)})</strong> bernilai <strong class="text-rose-600">False</strong>. Kembali ke A1.`, 'error');
+        state.feedback = { type: 'error', text: 'Output: "Saldo Tidak Mencukupi"' };
+        state.stage = 'MAIN_MENU';
+        setFlowNode('tarik', 'tk_err2');
+        showToast('Saldo tidak mencukupi!', 'error');
+      } else {
+        const oldSaldo = state.saldo;
+        state.saldo -= jml;
+        state.lastSaldoDelta = -jml;
+        flashVar('saldo');
+        addLog('KEPUTUSAN', 'TRUE', `saldo (${oldSaldo}) >= jumlah_tarik (${jml}) → True`, 'true');
+        addLog('PROSES', 'PROSES', `saldo = ${oldSaldo} - ${jml} = ${state.saldo}`, 'process');
+        if (state.indeks < state.MAX_RIWAYAT) {
+          state.riwayat_transaksi[state.indeks] = `Tarik Tunai: -${formatRp(jml)}`;
+          state.indeks++;
+          flashVar('indeks');
+        }
+        updateNarrator('TARIK TUNAI', 'Tampilkan Sisa Saldo?', `Saldo mencukupi (<strong>True</strong>). Saldo berkurang menjadi <strong>${formatRp(state.saldo)}</strong>. Pilih apakah ingin menampilkan sisa saldo di layar.`, 'info');
+        state.stage = 'TARIK_SHOW_SALDO';
+        setFlowNode('tarik', 'tk_show');
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    function handleTarikFinish(showSaldo) {
+      addLog('KEPUTUSAN', showSaldo ? 'TRUE' : 'FALSE', `Tampilkan sisa saldo? → ${showSaldo ? 'True' : 'False'}`, showSaldo ? 'true' : 'neutral');
+      showCashDispense(state.jumlah_tarik, state.pecahan);
+      saveReceipt('Struk Tarik Tunai', [
+        { label: 'Jumlah Tarik', value: formatRp(state.jumlah_tarik) },
+        { label: 'Tampil Sisa Saldo', value: showSaldo ? 'Ya' : 'Tidak' }
+      ]);
+      const msg = showSaldo
+        ? `Sisa Saldo: ${formatRp(state.saldo)} • Silakan ambil uang ${formatRp(state.jumlah_tarik)}`
+        : `Silakan ambil uang ${formatRp(state.jumlah_tarik)}`;
+      updateNarrator('A1', 'Uang Keluar', `Lembaran uang senilai <strong>${formatRp(state.jumlah_tarik)}</strong> keluar di slot tunai! Kembali ke Connector A1.`, 'success');
+      state.feedback = { type: 'success', text: msg };
+      state.stage = 'MAIN_MENU';
+      setFlowNode('tarik', 'tk_done');
+      showToast('Uang keluar di slot tunai!', 'success');
+      renderVariables();
+      renderScreen();
+    }
+
+    // --- RIWAYAT LOOP (OTOMATIS & LANGKAH DEMI LANGKAH) ---
+    function runHistoryLoopAuto() {
+      if (state.indeks === 0) return;
+      if (loopTimer) clearInterval(loopTimer);
+      state.loop_i = 0;
+      addLog('PROSES', 'LOOP', 'Memulai loop otomatis: i = 0', 'process');
+      renderVariables();
+      renderScreen();
+
+      loopTimer = setInterval(() => {
+        if (state.loop_i < state.indeks) {
+          addLog('PROSES', 'LOOP', `i=${state.loop_i} < indeks=${state.indeks} → Output (${state.loop_i + 1}). ${state.riwayat_transaksi[state.loop_i]}`, 'true');
+          updateNarrator('LOOP i=' + state.loop_i, 'Membaca Array', `Iterasi ke-${state.loop_i + 1}: <strong>i (${state.loop_i}) &lt; indeks (${state.indeks})</strong> → True. Menampilkan <strong>riwayat_transaksi[${state.loop_i}]</strong>.`, 'info');
+          renderVariables();
+          renderScreen();
+          state.loop_i++;
+        } else {
+          clearInterval(loopTimer);
+          loopTimer = null;
+          addLog('KEPUTUSAN', 'FALSE', `i=${state.loop_i} < indeks=${state.indeks} → False (Loop selesai)`, 'neutral');
+          updateNarrator('A1', 'Loop Selesai', `Nilai <strong>i (${state.loop_i}) &lt; indeks (${state.indeks})</strong> menjadi <strong>False</strong>. Perulangan berhenti.`, 'success');
+          state.loop_i = null;
+          setFlowNode('riwayat', 'rw_done');
+          renderVariables();
+          renderScreen();
+        }
+      }, 700);
+    }
+
+    function stepHistoryLoop() {
+      if (state.indeks === 0) return;
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      playTone(860, 0.05);
+
+      if (state.loop_i === null) {
+        state.loop_i = 0;
+      } else {
+        state.loop_i += 1;
+      }
+
+      if (state.loop_i < state.indeks) {
+        addLog('PROSES', 'LOOP', `Step: i=${state.loop_i} < indeks=${state.indeks} → Output riwayat_transaksi[${state.loop_i}]`, 'true');
+        updateNarrator('LOOP i=' + state.loop_i, 'Langkah Array', `Mengecek <strong>i (${state.loop_i}) &lt; indeks (${state.indeks})</strong> → <strong>True</strong>. Membaca elemen <strong>[${state.loop_i}]</strong>.`, 'info');
+        setFlowNode('riwayat', 'rw_loop');
+      } else {
+        addLog('KEPUTUSAN', 'FALSE', `Step: i=${state.loop_i} < indeks=${state.indeks} → False (Loop selesai)`, 'neutral');
+        updateNarrator('A1', 'Loop Selesai', `Sekarang <strong>i (${state.loop_i}) == indeks (${state.indeks})</strong>, syarat <strong>i &lt; indeks</strong> menjadi <strong>False</strong>. Loop selesai!`, 'success');
+        state.loop_i = null;
+        setFlowNode('riwayat', 'rw_done');
+      }
+      renderVariables();
+      renderScreen();
+    }
+
+    // ---------------------------------------------------------
+    // 8. RENDER FLOWCHART SVG INTERAKTIF (ISO 5807)
+    // ---------------------------------------------------------
+    function renderFlowchartTabs() {
+      document.querySelectorAll('.fc-tab-btn').forEach(btn => {
+        const isActive = btn.dataset.fc === activeFlowchartTab;
+        btn.className = isActive
+          ? 'fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-unipi-dark text-white cursor-pointer'
+          : 'fc-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer';
+      });
+    }
+
+    function nodeClass(id) {
+      if (currentFcNode === id) return 'fc-node fc-node-active';
+      if (visitedNodes.has(id)) return 'fc-node fc-node-visited';
+      return 'fc-node';
+    }
+
+    function renderFlowchartSVG(tab) {
+      const c = document.getElementById('flowchartContainer');
+      const common = 'font-family="Inter, sans-serif" font-size="10" fill="#1e293b"';
+      const defs = `<defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+        <marker id="arrT" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0F766E"/></marker>
+        <marker id="arrF" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#E11D48"/></marker>
+      </defs>`;
+      let svg = '';
+
+      if (tab === 'main') {
+        svg = `<svg viewBox="0 0 420 420" class="w-full max-w-[420px] h-auto" ${common}>${defs}
+          <g onclick="showNodeExplanation('start')" class="${nodeClass('start')}"><rect x="145" y="10" width="130" height="30" rx="15" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="210" y="29" text-anchor="middle" font-weight="600">Start (Init)</text></g>
+          <line x1="210" y1="40" x2="210" y2="62" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('card_read')" class="${nodeClass('card_read')}"><polygon points="210,62 285,92 210,122 135,92" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="210" y="95" text-anchor="middle">Baca Kartu?</text></g>
+          <line x1="135" y1="92" x2="98" y2="92" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="117" y="85" text-anchor="middle" font-size="9" font-weight="700" fill="#E11D48">Tidak (F)</text>
+          <g onclick="showNodeExplanation('card_err')" class="${nodeClass('card_err')}"><rect x="8" y="74" width="88" height="36" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="52" y="90" text-anchor="middle" font-size="8.5">Kartu Ditolak</text><text x="52" y="102" text-anchor="middle" font-size="8">→ End</text></g>
+          <line x1="210" y1="122" x2="210" y2="148" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <text x="228" y="138" font-size="9" font-weight="700" fill="#0F766E">Ya (T)</text>
+          <g onclick="showNodeExplanation('input_pin')" class="${nodeClass('input_pin')}"><polygon points="145,148 285,148 273,178 133,178" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="209" y="167" text-anchor="middle">Input input_pin</text></g>
+          <line x1="210" y1="178" x2="210" y2="202" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('pin_retry')" class="${nodeClass('pin_retry')}"><polygon points="210,202 288,232 210,262 132,232" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="210" y="235" text-anchor="middle">PIN Benar?</text></g>
+          <!-- Panah loop PIN salah < 3 -->
+          <path d="M 132 232 L 98 232 L 98 163 L 136 163" fill="none" stroke="#D97706" stroke-width="1.5" class="loop-animated" marker-end="url(#arr)"/>
+          <text x="64" y="200" text-anchor="middle" font-size="8.5" font-weight="700" fill="#B45309">Salah &lt;3</text>
+          <line x1="288" y1="232" x2="322" y2="232" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="305" y="225" text-anchor="middle" font-size="8.5" font-weight="700" fill="#E11D48">3x</text>
+          <g onclick="showNodeExplanation('pin_held')" class="${nodeClass('pin_held')}"><rect x="324" y="214" width="88" height="36" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="368" y="230" text-anchor="middle" font-size="8.5">Kartu Ditahan</text><text x="368" y="242" text-anchor="middle" font-size="8">→ End</text></g>
+          <line x1="210" y1="262" x2="210" y2="290" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <text x="228" y="279" font-size="9" font-weight="700" fill="#0F766E">Ya (T)</text>
+          <g onclick="showNodeExplanation('menu_out')" class="${nodeClass('menu_out')}"><polygon points="125,290 305,290 293,332 113,332" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="209" y="308" text-anchor="middle" font-weight="700">Menu Utama (A1)</text><text x="209" y="322" text-anchor="middle" font-size="8.5">1-5 Sub | 6 Keluar | Else</text></g>
+          <line x1="150" y1="332" x2="95" y2="368" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <line x1="268" y1="332" x2="320" y2="368" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('menu_else')" class="${nodeClass('menu_else')}"><rect x="20" y="370" width="135" height="34" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="87" y="390" text-anchor="middle" font-size="9">Else: Tidak Valid → A1</text></g>
+          <g onclick="showNodeExplanation('exit_node')" class="${nodeClass('exit_node')}"><rect x="262" y="370" width="130" height="34" rx="17" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="327" y="390" text-anchor="middle" font-size="9">6: Keluar / End</text></g>
+        </svg>`;
+      } else if (tab === 'saldo') {
+        svg = `<svg viewBox="0 0 340 240" class="w-full max-w-[340px] h-auto" ${common}>${defs}
+          <g class="fc-node"><circle cx="170" cy="32" r="18" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="170" y="36" text-anchor="middle" font-weight="700">1</text></g>
+          <line x1="170" y1="50" x2="170" y2="85" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('s_out')" class="${nodeClass('s_out')}"><polygon points="60,85 295,85 275,140 40,140" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="168" y="109" text-anchor="middle" font-weight="600">Output:</text><text x="168" y="124" text-anchor="middle">"Saldo Anda saat ini: Rp" + saldo</text></g>
+          <line x1="170" y1="140" x2="170" y2="176" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g class="fc-node"><circle cx="170" cy="198" r="20" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="170" y="202" text-anchor="middle" font-weight="700">A1</text></g>
+        </svg>`;
+      } else if (tab === 'setor') {
+        svg = `<svg viewBox="0 0 400 340" class="w-full max-w-[400px] h-auto" ${common}>${defs}
+          <g onclick="showNodeExplanation('st_in')" class="${nodeClass('st_in')}"><polygon points="100,14 310,14 295,52 85,52" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="198" y="37" text-anchor="middle">Input nominal &amp; jumlah_lembar</text></g>
+          <line x1="198" y1="52" x2="198" y2="78" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('st_err')" class="${nodeClass('st_err')}"><polygon points="198,78 292,114 198,150 104,114" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="198" y="111" text-anchor="middle" font-size="8.5">50k/100k &amp;</text><text x="198" y="123" text-anchor="middle" font-size="8.5">lembar &gt; 0?</text></g>
+          <line x1="104" y1="114" x2="55" y2="114" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="78" y="107" text-anchor="middle" font-size="8.5" font-weight="700" fill="#E11D48">F → A1</text>
+          <line x1="198" y1="150" x2="198" y2="178" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <text x="215" y="168" font-size="8.5" font-weight="700" fill="#0F766E">Ya (T)</text>
+          <g onclick="showNodeExplanation('st_own')" class="${nodeClass('st_own')}"><polygon points="198,178 286,210 198,242 110,210" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="198" y="213" text-anchor="middle">Rek. Sendiri?</text></g>
+          <line x1="286" y1="210" x2="314" y2="210" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="300" y="203" text-anchor="middle" font-size="8.5" font-weight="700" fill="#E11D48">F</text>
+          <g onclick="showNodeExplanation('st_other')" class="${nodeClass('st_other')}"><rect x="316" y="192" width="76" height="36" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="354" y="208" text-anchor="middle" font-size="8">Input</text><text x="354" y="219" text-anchor="middle" font-size="8">rek_tujuan</text></g>
+          <line x1="198" y1="242" x2="198" y2="275" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g onclick="showNodeExplanation('st_done')" class="${nodeClass('st_done')}"><rect x="108" y="275" width="180" height="38" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="198" y="298" text-anchor="middle" font-weight="600">Simpan Riwayat → Resi → A1</text></g>
+        </svg>`;
+      } else if (tab === 'transfer') {
+        svg = `<svg viewBox="0 0 400 340" class="w-full max-w-[400px] h-auto" ${common}>${defs}
+          <g onclick="showNodeExplanation('tf_type')" class="${nodeClass('tf_type')}"><polygon points="195,14 280,46 195,78 110,46" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="49" text-anchor="middle">jenis == 2?</text></g>
+          <text x="80" y="42" text-anchor="middle" font-size="8.5" fill="#475569">F: admin=0</text>
+          <text x="315" y="42" text-anchor="middle" font-size="8.5" fill="#B45309">T: admin=6500</text>
+          <line x1="195" y1="78" x2="195" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('tf_in')" class="${nodeClass('tf_in')}"><rect x="115" y="100" width="160" height="34" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="121" text-anchor="middle">Input rek_tujuan &amp; nominal</text></g>
+          <line x1="195" y1="134" x2="195" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('tf_err1')" class="${nodeClass('tf_err1')}"><polygon points="195,158 278,188 195,218 112,188" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="191" text-anchor="middle">nominal &gt; 0?</text></g>
+          <line x1="112" y1="188" x2="60" y2="188" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="85" y="181" text-anchor="middle" font-size="8.5" font-weight="700" fill="#E11D48">F → A1</text>
+          <line x1="195" y1="218" x2="195" y2="244" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g onclick="showNodeExplanation('tf_err2')" class="${nodeClass('tf_err2')}"><polygon points="195,244 282,274 195,304 108,274" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="277" text-anchor="middle" font-size="8.5">saldo &gt;= total?</text></g>
+          <line x1="282" y1="274" x2="310" y2="274" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g onclick="showNodeExplanation('tf_done')" class="${nodeClass('tf_done')}"><rect x="312" y="256" width="80" height="36" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="352" y="278" text-anchor="middle" font-size="8.5" font-weight="600">Struk → A1</text></g>
+        </svg>`;
+      } else if (tab === 'tarik') {
+        svg = `<svg viewBox="0 0 400 340" class="w-full max-w-[400px] h-auto" ${common}>${defs}
+          <g onclick="showNodeExplanation('tk_list')" class="${nodeClass('tk_list')}"><polygon points="195,14 282,46 195,78 108,46" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="49" text-anchor="middle">Nominal Cepat?</text></g>
+          <line x1="282" y1="46" x2="310" y2="46" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="296" y="39" text-anchor="middle" font-size="8.5" font-weight="700" fill="#E11D48">F</text>
+          <g onclick="showNodeExplanation('tk_mod')" class="${nodeClass('tk_mod')}"><rect x="312" y="28" width="80" height="36" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="352" y="44" text-anchor="middle" font-size="8">Manual &amp;</text><text x="352" y="55" text-anchor="middle" font-size="8">mod pecahan</text></g>
+          <line x1="195" y1="78" x2="195" y2="110" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g onclick="showNodeExplanation('tk_err2')" class="${nodeClass('tk_err2')}"><polygon points="195,110 282,142 195,174 108,142" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="145" text-anchor="middle" font-size="8.5">saldo &gt;= jml?</text></g>
+          <line x1="195" y1="174" x2="195" y2="202" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <g onclick="showNodeExplanation('tk_show')" class="${nodeClass('tk_show')}"><polygon points="195,202 282,234 195,266 108,234" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="237" text-anchor="middle" font-size="8.5">Tampil Saldo?</text></g>
+          <line x1="195" y1="266" x2="195" y2="294" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('tk_done')" class="${nodeClass('tk_done')}"><rect x="115" y="294" width="160" height="34" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="195" y="315" text-anchor="middle" font-weight="600">Ambil Uang &amp; Struk → A1</text></g>
+        </svg>`;
+      } else if (tab === 'riwayat') {
+        svg = `<svg viewBox="0 0 380 310" class="w-full max-w-[380px] h-auto" ${common}>${defs}
+          <g onclick="showNodeExplanation('rw_empty')" class="${nodeClass('rw_empty')}"><polygon points="180,18 260,50 180,82 100,50" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="180" y="53" text-anchor="middle">indeks == 0?</text></g>
+          <line x1="100" y1="50" x2="55" y2="50" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrT)"/>
+          <text x="76" y="43" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0F766E">T → A1</text>
+          <line x1="180" y1="82" x2="180" y2="110" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <g class="fc-node"><rect x="135" y="110" width="90" height="28" rx="6" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="180" y="128" text-anchor="middle" font-family="monospace">i = 0</text></g>
+          <line x1="180" y1="138" x2="180" y2="164" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+          <g onclick="showNodeExplanation('rw_loop')" class="${nodeClass('rw_loop')}"><polygon points="180,164 260,196 180,228 100,196" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="180" y="199" text-anchor="middle">i &lt; indeks?</text></g>
+          <!-- Panah loop i = i + 1 -->
+          <path d="M 260 196 L 315 196 L 315 148 L 195 148" fill="none" stroke="#D97706" stroke-width="1.6" class="loop-animated" marker-end="url(#arr)"/>
+          <text x="315" y="139" text-anchor="middle" font-size="8.5" font-weight="700" fill="#B45309">T: Output &amp; i++</text>
+          <line x1="180" y1="228" x2="180" y2="256" stroke="#E11D48" stroke-width="1.5" marker-end="url(#arrF)"/>
+          <text x="198" y="245" font-size="8.5" font-weight="700" fill="#E11D48">F</text>
+          <g onclick="showNodeExplanation('rw_done')" class="${nodeClass('rw_done')}"><rect x="105" y="256" width="150" height="34" rx="17" fill="#fff" stroke="#334155" stroke-width="1.5"/><text x="180" y="277" text-anchor="middle" font-weight="600">Loop Selesai → A1</text></g>
+        </svg>`;
+      }
+      c.innerHTML = svg;
+    }
+
+    // ---------------------------------------------------------
+    // 9. KEYPAD VIRTUAL 3D (SINKRON KE SEMUA INPUT FORM!)
+    // ---------------------------------------------------------
+    function handleKeypadPress(key) {
+      playTone(760, 0.04);
+
+      if (state.stage === 'PIN_INPUT') {
+        if (/^[0-9]$/.test(key) && state.pinInputBuffer.length < 6) {
+          state.pinInputBuffer += key;
+          renderScreen();
+        } else if (key === 'BACKSPACE') {
+          state.pinInputBuffer = state.pinInputBuffer.slice(0, -1);
+          renderScreen();
+        } else if (key === 'CLEAR') {
+          state.pinInputBuffer = '';
+          renderScreen();
+        } else if (key === 'CANCEL') {
+          handleCancelCard();
+        } else if (key === 'ENTER') {
+          handleVerifyPin();
+        }
+        return;
+      }
+
+      if (state.stage === 'MAIN_MENU') {
+        if (lastFocusedInput && document.activeElement === lastFocusedInput) {
+          // Sedang mengetik di kolom uji Else
+          applyKeyToInput(lastFocusedInput, key);
+          if (key === 'ENTER') {
+            const val = parseInt(lastFocusedInput.value.trim(), 10);
+            if (!isNaN(val)) handleMenuChoice(val);
+          }
+          return;
+        }
+        if (/^[1-9]$/.test(key)) {
+          handleMenuChoice(Number(key));
+        } else if (key === 'CANCEL') {
+          handleMenuChoice(6);
+        }
+        return;
+      }
+
+      if (state.stage === 'CEK_SALDO' && (key === 'ENTER' || key === 'CANCEL')) {
+        returnToMenuA1();
+        return;
+      }
+
+      // Untuk form Setor, Transfer, Tarik Manual: isi ke lastFocusedInput
+      if (lastFocusedInput && document.body.contains(lastFocusedInput)) {
+        if (key === 'CANCEL') {
+          returnToMenuA1();
+        } else if (key === 'ENTER') {
+          if (state.stage === 'SETOR_INPUT') handleSetorValidate();
+          else if (state.stage === 'SETOR_REK_LAIN') handleSetorOtherSubmit();
+          else if (state.stage === 'TRANSFER_FORM') handleTransferSubmit();
+          else if (state.stage === 'TARIK_MANUAL') handleTarikManualSubmit();
+        } else {
+          applyKeyToInput(lastFocusedInput, key);
+        }
+        return;
+      }
+
+      if (key === 'CANCEL' && state.stage !== 'INSERT_CARD') {
+        returnToMenuA1();
+      }
+    }
+
+    function applyKeyToInput(inputEl, key) {
+      if (/^[0-9]+$/.test(key)) {
+        inputEl.value = (inputEl.value || '') + key;
+      } else if (key === 'BACKSPACE') {
+        inputEl.value = (inputEl.value || '').slice(0, -1);
+      } else if (key === 'CLEAR') {
+        inputEl.value = '';
+      }
+      inputEl.focus();
+    }
+
+    // ---------------------------------------------------------
+    // 10. RESET & INISIALISASI HALAMAN
+    // ---------------------------------------------------------
+    function resetSimulation() {
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      state = createInitialState();
+      visitedNodes = new Set(['start']);
+      setCardVisual('ready');
+      hideCashDispense();
+
+      const btn = document.getElementById('btnOpenLastReceipt');
+      btn.disabled = true;
+      btn.className = 'px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-slate-700 text-slate-400 disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0';
+      document.getElementById('receiptSlotText').classList.remove('hidden');
+      document.getElementById('receiptSlotText').textContent = 'Belum ada struk';
+      document.getElementById('receiptMiniPaper').classList.add('hidden');
+      document.getElementById('receiptLed').className = 'w-2 h-2 rounded-full bg-slate-600';
+
+      addLog('PROSES', 'PROSES', 'Inisialisasi: saldo=1000000, indeks=0, MAX_RIWAYAT=100, pin_benar="123456", percobaan_pin=0', 'process');
+      updateNarrator('START', 'Siap (Masukkan Kartu)', 'Program dimulai. Variabel awal diisi: <span class="font-mono font-semibold text-unipi-dark">saldo = Rp 1.000.000</span>, <span class="font-mono font-semibold">indeks = 0</span>, <span class="font-mono font-semibold">pin_benar = "123456"</span>. Silakan masukkan kartu ATM.', 'info');
+      setFlowNode('main', 'start');
+      renderCoverage();
+      renderVariables();
+      renderScreen();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Jam digital layar ATM
+      const updateClock = () => {
+        document.getElementById('screenClock').textContent = new Date().toTimeString().slice(0, 5);
+      };
+      updateClock();
+      setInterval(updateClock, 15000);
+
+      // Keypad buttons
+      document.querySelectorAll('.atm-key').forEach(btn => {
+        btn.addEventListener('click', () => handleKeypadPress(btn.dataset.key));
+      });
+
+      // Physical keyboard support
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeAllModals();
+          return;
+        }
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.key >= '0' && e.key <= '9') handleKeypadPress(e.key);
+        else if (e.key === 'Backspace') handleKeypadPress('BACKSPACE');
+        else if (e.key === 'Enter') handleKeypadPress('ENTER');
+      });
+
+      // 4 Tab Edukasi
+      document.querySelectorAll('.edu-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.edu-tab-btn').forEach(b => {
+            b.className = 'edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap flex items-center gap-1.5';
+          });
+          btn.className = 'edu-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 transition cursor-pointer whitespace-nowrap bg-white text-unipi-dark border-unipi flex items-center gap-1.5';
+          document.querySelectorAll('.edu-tab-panel').forEach(p => p.classList.add('hidden'));
+          document.getElementById('tab-' + target).classList.remove('hidden');
+        });
+      });
+
+      // Sub-flowchart tabs
+      document.querySelectorAll('.fc-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeFlowchartTab = btn.dataset.fc;
+          renderFlowchartTabs();
+          renderFlowchartSVG(activeFlowchartTab);
+          renderPseudocode(activeFlowchartTab, currentFcNode);
+        });
+      });
+
+      // Filter Jejak Logika
+      document.querySelectorAll('.log-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeLogFilter = btn.dataset.logfilter;
+          document.querySelectorAll('.log-filter-btn').forEach(b => {
+            b.className = 'log-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer';
+          });
+          btn.className = 'log-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-unipi-dark text-white cursor-pointer';
+          renderLogs();
+        });
+      });
+
+      // Coverage toggle
+      document.getElementById('btnToggleCoverage').addEventListener('click', () => {
+        document.getElementById('coveragePanel').classList.toggle('hidden');
+        document.getElementById('coverageChevron').classList.toggle('rotate-180');
+      });
+
+      // Modals: Panduan Cepat, Info Kelompok, Struk
+      document.getElementById('btnQuickGuide').addEventListener('click', () => {
+        const m = document.getElementById('modalGuide');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      });
+      document.getElementById('btnCloseGuide').addEventListener('click', closeAllModals);
+      document.getElementById('btnStartFromGuide').addEventListener('click', closeAllModals);
+
+      document.getElementById('btnInfoKelompok').addEventListener('click', () => {
+        const m = document.getElementById('modalInfo');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      });
+      document.getElementById('btnCloseInfo').addEventListener('click', closeAllModals);
+
+      document.getElementById('btnOpenLastReceipt').addEventListener('click', openReceiptModal);
+      document.getElementById('btnCloseReceipt').addEventListener('click', closeAllModals);
+      document.getElementById('btnPrintReceipt').addEventListener('click', () => window.print());
+      document.getElementById('btnCopyReceipt').addEventListener('click', () => {
+        if (!state.lastReceipt) return;
+        const r = state.lastReceipt;
+        const text = [
+          '=== ATM UNIPI (SIMULASI) ===',
+          `Tanggal : ${r.date}`,
+          `No. Ref : ${r.refNo}`,
+          `Jenis   : ${r.title}`,
+          ...r.rows.map(x => `${x.label} : ${x.value}`),
+          `Saldo Akhir : ${formatRp(r.saldoAkhir)}`
+        ].join('\n');
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('Teks struk berhasil disalin!', 'success');
+      });
+
+      // Backdrop click close
+      ['modalInfo', 'modalGuide', 'modalReceipt'].forEach(id => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) closeAllModals();
+        });
+      });
+
+      // Header Sound & Reset
+      document.getElementById('btnToggleSound').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        document.getElementById('iconSoundOff').classList.toggle('hidden', soundEnabled);
+        document.getElementById('iconSoundOn').classList.toggle('hidden', !soundEnabled);
+        document.getElementById('labelSound').textContent = soundEnabled ? 'Suara: Aktif' : 'Suara: Mati';
+        if (soundEnabled) playSuccessChime();
+      });
+
+      document.getElementById('btnResetAll').addEventListener('click', () => {
+        resetSimulation();
+        showToast('Simulasi di-reset ke kondisi awal', 'info');
+      });
+
+      document.getElementById('btnTogglePinVis').addEventListener('click', () => {
+        showPinTrueValue = !showPinTrueValue;
+        document.getElementById('btnTogglePinVis').textContent = showPinTrueValue ? 'Tutup' : 'Lihat';
+        renderVariables();
+      });
+
+      document.getElementById('btnTakeCash').addEventListener('click', () => {
+        hideCashDispense();
+        showToast('Uang tunai telah diambil', 'success');
+      });
+
+      document.getElementById('btnClearLog').addEventListener('click', () => {
+        state.logs = [];
+        renderLogs();
+      });
+
+      // Jalankan pertama kali
+      resetSimulation();
+    });
+  </script>
+</body>
+</html>
